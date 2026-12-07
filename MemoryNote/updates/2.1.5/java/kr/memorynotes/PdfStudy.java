@@ -13,6 +13,41 @@ public final class PdfStudy {
   if(!recovered){metadataBlocked=true;state=new JSONObject();return;}
   try{if(stateFile.exists()||new File(stateFile.getPath()+".bak").exists())state=new JSONObject(new String(readAll(new AtomicFile(stateFile).openRead()),StandardCharsets.UTF_8));}catch(Exception e){metadataBlocked=true;a.error(new IOException("PDF 학습기록을 읽지 못했습니다. 기존 기록 보호를 위해 쓰기를 중단했습니다.",e));}if(state==null)state=new JSONObject();
  }
+
+ // Home entry points share the existing document library and persisted page/ink metadata.
+ static PdfStudy homeSession(final MainActivity a){
+  PdfStudy p=new PdfStudy(a,null);p.returner=new Runnable(){public void run(){a.show("홈");}};install(a,p);return p;
+ }
+ static JSONObject recent(JSONArray docs){
+  JSONObject best=null;if(docs==null)return null;
+  for(int i=0;i<docs.length();i++){JSONObject d=docs.optJSONObject(i);if(d!=null&&(best==null||d.optLong("opened")>best.optLong("opened")))best=d;}return best;
+ }
+ static public void addHome(final MainActivity a){
+  if(a.content==null||a.content.findViewWithTag("memorynote.pdf.home")!=null)return;
+  final LinearLayout area=a.u.col();area.setTag("memorynote.pdf.home");
+  JSONObject last=null;try{File f=new File(a.getFilesDir(),"pdfstudy/state.json");if(f.exists()||new File(f.getPath()+".bak").exists())last=recent(new JSONObject(new String(readAll(new AtomicFile(f).openRead()),StandardCharsets.UTF_8)).optJSONArray("docs"));}catch(Exception ignored){}
+  final JSONObject snapshot=last;
+  LinearLayout hero=a.u.col();hero.setPadding(a.u.dp(18),a.u.dp(16),a.u.dp(18),a.u.dp(16));hero.setBackground(homeShape(a,0xff173f38));
+  hero.addView(a.u.text("최근 열람 문서",12,0xffadd0c4));
+  TextView title=a.u.text(last==null?"PDF 공부 시작":last.optString("name"),20,0xffffffff);title.setMaxLines(2);hero.addView(title);
+  hero.addView(a.u.text(last==null?"문서를 추가하고 읽던 위치를 기억하세요.":(last.optInt("page")+1)+" / "+last.optInt("pages")+"쪽",13,0xffbad3ca));
+  if(last!=null&&last.optInt("pages")>0){ProgressBar progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(last.optInt("pages"));progress.setProgress(last.optInt("page")+1);hero.addView(progress);}
+  hero.addView(homeTile(a,last==null?"PDF 열기":"이어서 읽기",android.R.drawable.ic_menu_agenda,0xfff2f7f4,0xff173f38,new Runnable(){public void run(){if(a.busy)return;PdfStudy p=homeSession(a);if(p.metadataBlocked)return;JSONObject d=snapshot==null?null:p.findDoc(snapshot.optString("id"));if(d==null)PdfLibrary.importChoice(p);else p.open(d,-1);}}));
+  area.addView(hero);
+  LinearLayout row=new LinearLayout(a);row.setOrientation(LinearLayout.HORIZONTAL);
+  homeWeight(a,row,homeTile(a,"PDF 열기",android.R.drawable.ic_menu_add,0xffdfece7,0xff236451,new Runnable(){public void run(){if(!a.busy){PdfStudy p=homeSession(a);if(!p.metadataBlocked)PdfLibrary.importChoice(p);}}}));
+  homeWeight(a,row,homeTile(a,"내 문서",android.R.drawable.ic_menu_view,0xffe4ebf5,0xff44678d,new Runnable(){public void run(){if(!a.busy)homeSession(a).chooseDocument();}}));area.addView(row);
+  area.addView(a.u.text("학습 도구",18,a.u.ink));a.content.addView(area,0);
+ }
+ static android.graphics.drawable.GradientDrawable homeShape(MainActivity a,int color){android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();g.setColor(color);g.setCornerRadius(a.u.dp(16));return g;}
+ static Button homeTile(MainActivity a,String label,int icon,int bg,int fg,Runnable action){
+  Button b=a.u.button(label,action);b.setAllCaps(false);b.setTextColor(fg);b.setBackgroundTintList(null);b.setBackground(homeShape(a,bg));b.setTextSize(16*a.u.scale);b.setMinimumHeight(a.u.dp(72));b.setPadding(a.u.dp(12),a.u.dp(10),a.u.dp(12),a.u.dp(10));android.graphics.drawable.Drawable d=a.getResources().getDrawable(icon);d.setBounds(0,0,a.u.dp(26),a.u.dp(26));d.setTint(fg);b.setCompoundDrawables(null,d,null,null);b.setCompoundDrawablePadding(a.u.dp(5));return b;
+ }
+ static void homeWeight(MainActivity a,LinearLayout row,View view){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(a.u.dp(3),a.u.dp(8),a.u.dp(3),a.u.dp(8));row.addView(view,lp);}
+ // PdfRenderer owns the descriptor after successful construction.
+ static PdfRenderer ownedRenderer(ParcelFileDescriptor fd)throws IOException{
+  try{return new PdfRenderer(fd);}catch(IOException|RuntimeException e){try{fd.close();}catch(IOException ignored){}throw e;}
+ }
  static boolean hasDraftContent(Note n){return !(n.title+n.body+n.question+n.answer+n.mine+n.reason+n.caution).trim().isEmpty()||n.images.length()>0||n.ink.length()>0;}
  static byte[] readAll(InputStream stream)throws IOException{try(InputStream in=stream;ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[32768];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return out.toByteArray();}}
  static void atomic(File file,String value)throws IOException{AtomicFile f=new AtomicFile(file);FileOutputStream out=null;try{out=f.startWrite();out.write(value.getBytes(StandardCharsets.UTF_8));f.finishWrite(out);}catch(IOException e){if(out!=null)f.failWrite(out);throw e;}}
@@ -37,7 +72,7 @@ public final class PdfStudy {
  static public boolean back(MainActivity a){PdfStudy p=sessions.get(a);if(p==null||p.screen!=a.root)return false;p.close();return true;}
  void chooseDocument(){PdfLibrary.show(this);}
  void importPdf(final Uri uri){PdfDocuments.imported(this,uri,a.getPreferences(0).getBoolean("pdf_import_link",false),a.getPreferences(0).getString("pdf_reconnect",""));}
- static int pageCount(File file)throws Exception{try(ParcelFileDescriptor fd=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY);PdfRenderer renderer=new PdfRenderer(fd)){return renderer.getPageCount();}}
+ static int pageCount(File file)throws Exception{try(PdfRenderer renderer=ownedRenderer(ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY))){return renderer.getPageCount();}}
  void open(JSONObject item,int requested){if(a.busy||metadataBlocked)return;if(libraryDialog!=null){libraryDialog.dismiss();libraryDialog=null;}if(screen==a.root&&doc!=null&&!remember())return;if(textSelect==null)textSelect=new PdfTextSelection(this);else textSelect.detach();if(search==null)search=new PdfSearch(this);else search.detachPanel();if(canvas!=null){canvas.flush();if(canvas.hasUnsavedInk())return;canvas.dispose();}doc=item;viewportLocked=doc.optBoolean("locked",false);count=doc.optInt("pages");page=Math.max(0,Math.min(count-1,requested<0?doc.optInt("page",0):requested));
   a.editor=null;a.review=null;a.shell("PDF 공부","",false);screen=a.root;screen.removeAllViews();screen.setBackgroundColor(a.u.bg);a.content=a.u.col();
   LinearLayout head=row();head.addView(button("‹",0,new Runnable(){public void run(){close();}}),new LinearLayout.LayoutParams(a.u.dp(44),-2));TextView title=a.u.text(doc.optString("name"),15,a.u.ink);title.setMaxLines(1);head.addView(title,new LinearLayout.LayoutParams(0,-2,1));head.addView(button("문서 ▾",0,new Runnable(){public void run(){if(remember())chooseDocument();}}));head.addView(button("설정 ▾",0,new Runnable(){public void run(){options();}}));screen.addView(head);
@@ -60,7 +95,7 @@ public final class PdfStudy {
  void saveCurrent(){if(a.busy||!remember())return;Note n=findNote(doc.optString("current"));if(n==null){message("암기 추가에서 ‘문제’를 선택하면 새 노트가 만들어집니다.");capture();return;}try{a.db.save(n);message("노트 저장 완료 · "+n.title);close();}catch(Exception e){a.error(e);}}
  void go(int p){if(p<0||p>=count||loading||a.busy)return;if(!remember())return;if(search!=null)search.navigation();page=p;try{if(!viewportLocked)doc.put("zoom",1).put("panX",0).put("panY",0);}catch(Exception ignored){}render();}
  void render(){if(textSelect!=null)textSelect.navigation();canvas.flush();if(canvas.hasUnsavedInk())return;canvas.setPage(null,null,1,0,0);if(count<1){message("페이지가 없는 PDF입니다.");return;}loading=true;add.setEnabled(false);pageLabel.setText("현재 "+(page+1)+"쪽 / 전체 "+count+"쪽 · 불러오는 중");final int request=++ticket,number=page;final String id=doc.optString("id");final JSONObject renderDoc=doc;final float z=(float)doc.optDouble("zoom",1),x=(float)doc.optDouble("panX",0),y=(float)doc.optDouble("panY",0);if(renderTask!=null)renderTask.cancel(false);
-  renderTask=worker.submit(new Runnable(){public void run(){try{Bitmap bitmap;try(ParcelFileDescriptor fd=PdfDocuments.open(a,folder,renderDoc);PdfRenderer pdf=new PdfRenderer(fd);PdfRenderer.Page p=pdf.openPage(number)){double scale=Math.min(2048.0/p.getWidth(),Math.sqrt(3000000.0/p.getWidth()/p.getHeight()));int w=Math.max(1,(int)(p.getWidth()*scale)),h=Math.max(1,(int)(p.getHeight()*scale));bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);bitmap.eraseColor(Color.WHITE);try{p.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);}catch(Throwable e){bitmap.recycle();throw e;}}
+  renderTask=worker.submit(new Runnable(){public void run(){try{Bitmap bitmap;try(PdfRenderer pdf=ownedRenderer(PdfDocuments.open(a,folder,renderDoc));PdfRenderer.Page p=pdf.openPage(number)){double scale=Math.min(2048.0/p.getWidth(),Math.sqrt(3000000.0/p.getWidth()/p.getHeight()));int w=Math.max(1,(int)(p.getWidth()*scale)),h=Math.max(1,(int)(p.getHeight()*scale));bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);bitmap.eraseColor(Color.WHITE);try{p.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);}catch(Throwable e){bitmap.recycle();throw e;}}
    final Bitmap result=bitmap;a.runOnUiThread(new Runnable(){public void run(){if(request!=ticket||screen!=a.root){result.recycle();return;}canvas.setPage(result,new File(folder,id+"-"+number+".ink.json"),z,x,y);canvas.setMode(mode);loading=false;add.setEnabled(true);updatePageLabel();if(search!=null)search.rendered();try{doc.put("page",page).put("opened",System.currentTimeMillis());persist();}catch(Exception e){a.error(e);}}});
   }catch(final Throwable error){a.runOnUiThread(new Runnable(){public void run(){if(request!=ticket)return;loading=false;add.setEnabled(false);pageLabel.setText("현재 "+(page+1)+"쪽 / 전체 "+count+"쪽 · 불러오기 실패");a.error(new Exception("PDF 페이지를 표시할 수 없습니다. 원본 연결 문서는 문서 관리에서 다시 연결할 수 있습니다.",error));}});}}});
  }
