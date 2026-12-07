@@ -26,7 +26,7 @@ jobs:
           for v,n in [('1.9.0','EditorPalette'),('1.9.2','WidthPolicy')]:
               shutil.copy2(Path('updates')/v/'java/kr/memorynotes'/f'{n}.java',dest/f'{n}.java')
           p=Path('app/build.gradle')
-          s=p.read_text().replace("applicationId 'kr.memorynotes'","applicationId 'kr.memorynotes.preview'").replace("versionCode 14; versionName '1.5.0'","versionCode 243; versionName '2.4.3-preview'").replace('targetSdk 35','targetSdk 34')
+          s=p.read_text().replace("applicationId 'kr.memorynotes'","applicationId 'kr.memorynotes.preview'").replace("versionCode 14; versionName '1.5.0'","versionCode 244; versionName '2.4.4-preview'").replace('targetSdk 35','targetSdk 34')
           s += "\nandroid { signingConfigs { debug { storeFile file(System.getProperty('user.home') + '/.android/debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }; buildTypes { debug { signingConfig signingConfigs.debug } } }\n"
           p.write_text(s)
           p=Path('app/src/main/AndroidManifest.xml')
@@ -62,9 +62,9 @@ jobs:
           EXPECTED=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk '/SHA256:/{print $2}' | tr -d ':' | tr '[:upper:]' '[:lower:]')
           ACTUAL=$(awk '/certificate SHA-256 digest:/{print $NF}' /tmp/memorynote-cert.txt | tr -d ':' | tr '[:upper:]' '[:lower:]')
           test -n "$ACTUAL" && test "$ACTUAL" = "$EXPECTED"
-          cp "$APK" ../MemoryNote-2.4.3-preview.apk
+          cp "$APK" ../MemoryNote-2.4.4-preview.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: MemoryNote-2.4.3-preview
-          path: MemoryNote-2.4.3-preview.apk
+          name: MemoryNote-2.4.4-preview
+          path: MemoryNote-2.4.4-preview.apk
           if-no-files-found: error
