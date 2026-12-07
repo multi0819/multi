@@ -26,7 +26,7 @@ jobs:
           for v,n in [('1.9.0','EditorPalette'),('1.9.2','WidthPolicy')]:
               shutil.copy2(Path('updates')/v/'java/kr/memorynotes'/f'{n}.java',dest/f'{n}.java')
           p=Path('app/build.gradle')
-          s=p.read_text().replace("applicationId 'kr.memorynotes'","applicationId 'kr.memorynotes.preview'").replace("versionCode 14; versionName '1.5.0'","versionCode 240; versionName '2.4.0-preview'").replace('targetSdk 35','targetSdk 34')
+          s=p.read_text().replace("applicationId 'kr.memorynotes'","applicationId 'kr.memorynotes.preview'").replace("versionCode 14; versionName '1.5.0'","versionCode 241; versionName '2.4.1-preview'").replace('targetSdk 35','targetSdk 34')
           p.write_text(s)
           p=Path('app/src/main/AndroidManifest.xml')
           p.write_text(p.read_text().replace('android:label="암기노트"','android:label="암기노트 개선판"'))
