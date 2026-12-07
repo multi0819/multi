@@ -1,0 +1,50 @@
+name: MemoryNote separate preview APK
+on:
+  push:
+    branches: [memorynote-home-redesign]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare separate application
+        working-directory: MemoryNote
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          dest=Path('app/src/main/java/kr/memorynotes')
+          for p in Path('updates/2.1.5/java/kr/memorynotes').glob('*.java'):
+              shutil.copy2(p,dest/p.name)
+          for v,n in [('1.9.0','EditorPalette'),('1.9.2','WidthPolicy')]:
+              shutil.copy2(Path('updates')/v/'java/kr/memorynotes'/f'{n}.java',dest/f'{n}.java')
+          p=Path('app/build.gradle')
+          s=p.read_text().replace("applicationId 'kr.memorynotes'","applicationId 'kr.memorynotes.preview'").replace("versionCode 14; versionName '1.5.0'","versionCode 240; versionName '2.4.0-preview'").replace('targetSdk 35','targetSdk 34')
+          p.write_text(s)
+          p=Path('app/src/main/AndroidManifest.xml')
+          p.write_text(p.read_text().replace('android:label="암기노트"','android:label="암기노트 개선판"'))
+          p=dest/'MainActivity.java'
+          s=p.read_text().replace('super.onActivityResult(req,result,data);','super.onActivityResult(req,result,data);if(PdfStudy.result(this,req,result,data))return;').replace('protected void onPause(){','protected void onPause(){PdfStudy.pause(this);').replace('protected void onDestroy(){','protected void onDestroy(){PdfStudy.destroy(this);').replace('public void onBackPressed(){','public void onBackPressed(){if(PdfStudy.back(this))return;')
+          p.write_text(s)
+          p=dest/'NoteEditor.java'
+          s=p.read_text().replace('ready=true;applyVisibility();persistDraft();','ready=true;applyVisibility();persistDraft();PdfStudy.addEntry(this);')
+          p.write_text(s)
+          PY
+      - name: Build APK
+        working-directory: MemoryNote
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../MemoryNote-2.4.0-preview.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MemoryNote-2.4.0-preview
+          path: MemoryNote-2.4.0-preview.apk
+          if-no-files-found: error
