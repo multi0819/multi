@@ -1,0 +1,54 @@
+package kr.memorynotes;
+import android.app.AlertDialog;
+import android.os.*;
+import android.widget.*;
+import android.view.View;
+import android.util.AtomicFile;
+import org.json.*;
+import java.io.*;
+import java.net.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.security.*;
+import javax.crypto.*;
+import javax.crypto.spec.*;
+import android.util.Base64;
+
+/** Foreground LAN review sync. No cloud, no PDF or note replacement. */
+final class ReviewLan {
+ static final int PORT=38427, MAX=8*1024*1024;
+ static final Map<MainActivity,ReviewLan> instances=new WeakHashMap<>();
+ static final SecureRandom random=new SecureRandom();
+ final MainActivity a; final Handler ui=new Handler(Looper.getMainLooper());
+ final ExecutorService io=Executors.newSingleThreadExecutor(); final ExecutorService listener=Executors.newSingleThreadExecutor();
+ volatile ServerSocket server; volatile boolean running,closed; volatile String status="연결 안 됨"; TextView label;
+ String role="",host="",key=""; boolean polling;
+ ReviewLan(MainActivity a){this.a=a;}
+ static ReviewLan get(MainActivity a){ReviewLan s=instances.get(a);if(s==null){s=new ReviewLan(a);instances.put(a,s);}return s;}
+ static void panel(MainActivity a,LinearLayout parent){ReviewLan s=get(a);LinearLayout card=a.u.card(parent);card.addView(a.u.text("Wi-Fi 기기 동기화",19,a.u.ink));card.addView(a.u.text("같은 PDF가 있는 기기끼리 복습 표시·연결 영역·평가를 공유합니다. 앱 실행 중 자동 동기화됩니다.",14,a.u.muted));s.label=a.u.text(s.status,14,a.u.ink);card.addView(s.label);card.addView(a.u.primary("받는 기기 연결 열기",()->s.hostDialog()));card.addView(a.u.button("다른 기기에 연결",()->s.clientDialog()));card.addView(a.u.button("지금 동기화",()->s.poll()));card.addView(a.u.button("연결 종료",()->s.stop()));}
+ static void resume(MainActivity a){ReviewLan s=get(a);s.running=true;s.tick();}
+ static void pause(MainActivity a){ReviewLan s=instances.get(a);if(s!=null){s.running=false;s.ui.removeCallbacks(s.timer);s.closeServer();}}
+ static void destroy(MainActivity a){ReviewLan s=instances.remove(a);if(s!=null){s.stop();s.closed=true;s.io.shutdownNow();s.listener.shutdownNow();}}
+ final Runnable timer=()->tick();
+ void tick(){ui.removeCallbacks(timer);if(!running||closed)return;if("host".equals(role)&&server==null)startServer();if("client".equals(role))poll();ui.postDelayed(timer,5000);}
+ void setStatus(String s){status=s;ui.post(()->{if(label!=null)label.setText(status);});}
+ void stop(){role="";host="";key="";closeServer();setStatus("연결 안 됨");}
+ void closeServer(){ServerSocket x=server;server=null;if(x!=null)try{x.close();}catch(IOException ignored){}}
+ static String address(){try{for(NetworkInterface n:Collections.list(NetworkInterface.getNetworkInterfaces()))if(n.isUp()&&!n.isLoopback()&&n.getName().startsWith("wlan"))for(InetAddress x:Collections.list(n.getInetAddresses()))if(x instanceof Inet4Address&&x.isSiteLocalAddress())return x.getHostAddress();}catch(Exception ignored){}return "";}
+ void hostDialog(){String ip=address();if(ip.isEmpty()){setStatus("Wi-Fi 연결을 확인하세요.");return;}stop();byte[] b=new byte[18];random.nextBytes(b);key=Base64.encodeToString(b,Base64.NO_WRAP|Base64.URL_SAFE|Base64.NO_PADDING);role="host";host=ip;startServer();new AlertDialog.Builder(a).setTitle("다른 기기에 입력할 연결 정보").setMessage("IP 주소: "+ip+"\n연결 코드: "+key+"\n두 기기에서 앱을 열어 두세요. 연결 코드를 다른 사람에게 공개하지 마세요.").setPositiveButton("확인",null).show();}
+ void clientDialog(){LinearLayout box=a.u.col();EditText ip=new EditText(a),code=new EditText(a);ip.setSingleLine(true);ip.setHint("IP 주소");code.setSingleLine(true);code.setHint("연결 코드");box.addView(ip);box.addView(code);new AlertDialog.Builder(a).setTitle("다른 기기에 연결").setView(box).setNegativeButton("취소",null).setPositiveButton("연결",(d,n)->{String h=ip.getText().toString().trim(),k=code.getText().toString().trim();if(!h.matches("[0-9.]{7,15}")||!k.matches("[A-Za-z0-9_-]{24}")){setStatus("IP와 연결 코드를 확인하세요.");return;}stop();host=h;key=k;role="client";poll();}).show();}
+ void startServer(){if(!running||closed||server!=null||!"host".equals(role))return;try{ServerSocket ss=new ServerSocket();ss.setReuseAddress(true);ss.bind(new InetSocketAddress(InetAddress.getByName(host),PORT));server=ss;final String secret=key;setStatus("연결 대기 · "+host);listener.execute(()->{while(running&&server==ss&&!closed){try(Socket sock=ss.accept()){sock.setSoTimeout(12000);JSONObject received=read(sock,secret);JSONObject reply=onUi(()->{merge(received);return snapshot();});write(sock,secret,reply);setStatus("동기화 완료 · "+new java.util.Date());}catch(Exception e){if(server==ss)setStatus("연결 대기 · "+host);}}});}catch(Exception e){closeServer();setStatus("Wi-Fi 연결 열기 실패");}}
+ void poll(){if(!running||polling||!"client".equals(role))return;final String h=host,k=key;polling=true;io.execute(()->{try{InetAddress ip=InetAddress.getByName(h);if(!ip.isSiteLocalAddress())throw new IOException("로컬 주소만 지원");JSONObject own=onUi(()->snapshot());try(Socket sock=new Socket()){sock.connect(new InetSocketAddress(ip,PORT),4000);sock.setSoTimeout(12000);write(sock,k,own);JSONObject remote=read(sock,k);onUi(()->{if(!running||!k.equals(key))return null;merge(remote);return null;});}setStatus("동기화 완료 · "+new java.util.Date());}catch(Exception e){setStatus("연결 대기 · Wi-Fi 및 코드 확인");}finally{ui.post(()->polling=false);}});}
+ <T> T onUi(Callable<T> work)throws Exception{FutureTask<T> t=new FutureTask<>(work);ui.post(t);try{return t.get(10,TimeUnit.SECONDS);}catch(Exception e){t.cancel(false);throw e;}}
+ static Cipher cipher(int mode,String secret,byte[] nonce)throws Exception{Cipher c=Cipher.getInstance("AES/GCM/NoPadding");byte[] key=MessageDigest.getInstance("SHA-256").digest(secret.getBytes("UTF-8"));c.init(mode,new SecretKeySpec(key,"AES"),new GCMParameterSpec(128,nonce));return c;}
+ static void write(Socket s,String secret,JSONObject obj)throws Exception{byte[] nonce=new byte[12];random.nextBytes(nonce);byte[] data=cipher(Cipher.ENCRYPT_MODE,secret,nonce).doFinal(obj.toString().getBytes("UTF-8"));if(data.length>MAX)throw new IOException("자료 크기 초과");DataOutputStream out=new DataOutputStream(s.getOutputStream());out.writeInt(data.length);out.write(nonce);out.write(data);out.flush();}
+ static JSONObject read(Socket s,String secret)throws Exception{DataInputStream in=new DataInputStream(s.getInputStream());int n=in.readInt();if(n<16||n>MAX)throw new IOException("잘못된 자료 크기");byte[] nonce=new byte[12],data=new byte[n];in.readFully(nonce);in.readFully(data);return new JSONObject(new String(cipher(Cipher.DECRYPT_MODE,secret,nonce).doFinal(data),"UTF-8"));}
+ PdfStudy session(){return PdfStudy.sessions.get(a);}
+ JSONObject state()throws Exception{PdfStudy p=session();if(a.busy||p!=null&&p.metadataBlocked)throw new IOException("학습 기록 사용 중");if(p!=null)return p.state;File f=new File(a.getFilesDir(),"pdfstudy/state.json");if(!f.exists()&&!new File(f.getPath()+".bak").exists())return new JSONObject();return new JSONObject(new String(PdfStudy.readAll(new AtomicFile(f).openRead()),"UTF-8"));}
+ static JSONArray array(JSONObject x,String k){JSONArray a=x.optJSONArray(k);return a==null?new JSONArray():a;}
+ JSONObject snapshot()throws Exception{JSONObject s=state();JSONArray docs=new JSONArray();JSONArray d=array(s,"docs");for(int i=0;i<d.length();i++){JSONObject x=d.getJSONObject(i);docs.put(new JSONObject().put("id",x.getString("id")).put("sha",x.optString("sha256")).put("pages",x.optInt("pages")));}return new JSONObject().put("v",1).put("docs",docs).put("reviews",array(s,"questionReviews"));}
+ static JSONObject find(JSONArray list,String id){for(int i=0;i<list.length();i++){JSONObject x=list.optJSONObject(i);if(x!=null&&id.equals(x.optString("id")))return x;}return null;}
+ static boolean validPart(JSONObject p,int pages){if(p==null||p.optInt("page",-1)<0||p.optInt("page",-1)>=pages)return false;double l=p.optDouble("l"),t=p.optDouble("t"),r=p.optDouble("r"),b=p.optDouble("b");return l>=0&&t>=0&&r<=1&&b<=1&&r>l&&b>t;}
+ static String partKey(JSONObject p){return p.optInt("page")+":"+p.optDouble("l")+":"+p.optDouble("t")+":"+p.optDouble("r")+":"+p.optDouble("b");}
+ void merge(JSONObject remote)throws Exception{if(remote.optInt("v")!=1)throw new IOException("버전 불일치");JSONObject before=state(),s=new JSONObject(before.toString());JSONArray docs=array(s,"docs"),rd=array(remote,"docs"),local=array(s,"questionReviews"),incoming=array(remote,"reviews");if(incoming.length()>50000)throw new IOException("자료 크기 초과");boolean changed=false;for(int i=0;i<incoming.length();i++){JSONObject q=incoming.optJSONObject(i);if(q==null||!q.optString("id").matches("[0-9a-fA-F-]{36}"))continue;JSONObject src=find(rd,q.optString("doc"));if(src==null)continue;JSONObject dest=find(docs,src.optString("id"));String sha=src.optString("sha");if(dest!=null&&!sha.isEmpty()&&!dest.optString("sha256").isEmpty()&&!sha.equals(dest.optString("sha256")))dest=null;if(dest==null&&!sha.isEmpty())for(int j=0;j<docs.length();j++){JSONObject d=docs.optJSONObject(j);if(d!=null&&sha.equals(d.optString("sha256"))){dest=d;break;}}if(dest==null||dest.optInt("pages")!=src.optInt("pages"))continue;JSONObject old=find(local,q.optString("id"));JSONArray parts=array(q,"parts"),clean=new JSONArray();for(int j=0;j<parts.length();j++){JSONObject p=parts.optJSONObject(j);if(validPart(p,dest.optInt("pages")))clean.put(p);}if(clean.length()==0&&!q.optBoolean("deleted"))continue;JSONObject next=old==null?new JSONObject().put("id",q.getString("id")).put("doc",dest.getString("id")).put("title",q.optString("title","문제")).put("rating","미복습").put("times",0).put("parts",new JSONArray()):new JSONObject(old.toString());if(!next.optString("doc").equals(dest.getString("id")))continue;JSONArray merged=array(next,"parts");Set<String> seen=new HashSet<>();for(int j=0;j<merged.length();j++)seen.add(partKey(merged.getJSONObject(j)));for(int j=0;j<clean.length();j++)if(seen.add(partKey(clean.getJSONObject(j))))merged.put(clean.getJSONObject(j));next.put("parts",merged);long rt=q.optLong("ratedAt"),lt=next.optLong("ratedAt");String rating=q.optString("rating");if(Arrays.asList("미복습","모름","헷갈림","외웠음").contains(rating)&&(old==null||rt>lt||rt==lt&&rating.compareTo(next.optString("rating"))>0))next.put("rating",rating).put("ratedAt",rt);next.put("times",Math.max(next.optInt("times"),q.optInt("times")));if(q.optBoolean("deleted"))next.put("deleted",true);if(old==null){local.put(next);changed=true;}else if(!old.toString().equals(next.toString())){for(int j=0;j<local.length();j++)if(local.optJSONObject(j)==old){local.put(j,next);break;}changed=true;}}if(!changed)return;s.put("questionReviews",local);PdfStudy p=session();if(p!=null){String id=p.doc==null?"":p.doc.optString("id");p.state=s;p.doc=p.findDoc(id);try{p.persist();}catch(Exception e){p.state=before;p.doc=p.findDoc(id);throw e;}if(p.screen==a.root){p.barKey="";p.refreshReview(false);}}else{File f=new File(a.getFilesDir(),"pdfstudy/state.json");f.getParentFile().mkdirs();PdfStudy.atomic(f,s.toString());}}
+}
