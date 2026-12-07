@@ -26,7 +26,7 @@ jobs:
           for v,n in [('1.9.0','EditorPalette'),('1.9.2','WidthPolicy')]:
               shutil.copy2(Path('updates')/v/'java/kr/memorynotes'/f'{n}.java',dest/f'{n}.java')
           p=Path('app/build.gradle')
-          s=p.read_text().replace("applicationId 'kr.memorynotes'","applicationId 'kr.memorynotes.preview'").replace("versionCode 14; versionName '1.5.0'","versionCode 242; versionName '2.4.2-preview'").replace('targetSdk 35','targetSdk 34')
+          s=p.read_text().replace("applicationId 'kr.memorynotes'","applicationId 'kr.memorynotes.preview'").replace("versionCode 14; versionName '1.5.0'","versionCode 243; versionName '2.4.3-preview'").replace('targetSdk 35','targetSdk 34')
           p.write_text(s)
           p=Path('app/src/main/AndroidManifest.xml')
           p.write_text(p.read_text().replace('android:label="암기노트"','android:label="암기노트 개선판"'))
@@ -37,30 +37,30 @@ jobs:
           s=p.read_text().replace('ready=true;applyVisibility();persistDraft();','ready=true;applyVisibility();persistDraft();PdfStudy.addEntry(this);')
           p.write_text(s)
           PY
-      - name: Configure persistent signing when available
+      - name: Configure permanent APK signing
         env:
           MEMORYNOTE_KEYSTORE: ${{ secrets.MEMORYNOTE_KEYSTORE }}
-          MEMORYNOTE_STORE_PASSWORD: ${{ secrets.MEMORYNOTE_STORE_PASSWORD }}
-          MEMORYNOTE_KEY_PASSWORD: ${{ secrets.MEMORYNOTE_KEY_PASSWORD }}
         run: |
-          if [ -n "$MEMORYNOTE_KEYSTORE" ]; then
-            mkdir -p "$HOME/.android"
-            printf '%s' "$MEMORYNOTE_KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
-            chmod 600 "$HOME/.android/debug.keystore"
-            if [ "$MEMORYNOTE_STORE_PASSWORD" != android ] || [ "$MEMORYNOTE_KEY_PASSWORD" != android ]; then
-              echo 'Persistent debug keystore must use the configured Android debug password'; exit 1
-            fi
-          else
-            echo 'Persistent signing secret not configured; update compatibility is not guaranteed.'
+          set -eu
+          if [ -z "$MEMORYNOTE_KEYSTORE" ]; then
+            echo 'Permanent signing key is required. Configure MEMORYNOTE_KEYSTORE in repository Actions secrets.'
+            exit 1
           fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$MEMORYNOTE_KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -v | grep -F '26:C2:69:1B:1E:D0:44:A2:F8:4E:44:B9:C9:30:6F:71:1F:63:D5:B1:1C:D3:53:B6:5E:D3:22:30:9C:6E:DF:BE'
       - name: Build APK
         working-directory: MemoryNote
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../MemoryNote-2.4.0-preview.apk
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$SIGNER" verify --print-certs "$APK" | grep -i '26c2691b1ed044a2f84e44b9c9306f711f63d5b11cd353b65ed322309c6edfbe'
+          cp "$APK" ../MemoryNote-2.4.3-preview.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: MemoryNote-2.4.0-preview
-          path: MemoryNote-2.4.0-preview.apk
+          name: MemoryNote-2.4.3-preview
+          path: MemoryNote-2.4.3-preview.apk
           if-no-files-found: error
