@@ -26,7 +26,7 @@ jobs:
           for v,n in [('1.9.0','EditorPalette'),('1.9.2','WidthPolicy')]:
               shutil.copy2(Path('updates')/v/'java/kr/memorynotes'/f'{n}.java',dest/f'{n}.java')
           p=Path('app/build.gradle')
-          s=p.read_text().replace("applicationId 'kr.memorynotes'","applicationId 'kr.memorynotes.preview'").replace("versionCode 14; versionName '1.5.0'","versionCode 241; versionName '2.4.1-preview'").replace('targetSdk 35','targetSdk 34')
+          s=p.read_text().replace("applicationId 'kr.memorynotes'","applicationId 'kr.memorynotes.preview'").replace("versionCode 14; versionName '1.5.0'","versionCode 242; versionName '2.4.2-preview'").replace('targetSdk 35','targetSdk 34')
           p.write_text(s)
           p=Path('app/src/main/AndroidManifest.xml')
           p.write_text(p.read_text().replace('android:label="암기노트"','android:label="암기노트 개선판"'))
@@ -37,6 +37,22 @@ jobs:
           s=p.read_text().replace('ready=true;applyVisibility();persistDraft();','ready=true;applyVisibility();persistDraft();PdfStudy.addEntry(this);')
           p.write_text(s)
           PY
+      - name: Configure persistent signing when available
+        env:
+          MEMORYNOTE_KEYSTORE: ${{ secrets.MEMORYNOTE_KEYSTORE }}
+          MEMORYNOTE_STORE_PASSWORD: ${{ secrets.MEMORYNOTE_STORE_PASSWORD }}
+          MEMORYNOTE_KEY_PASSWORD: ${{ secrets.MEMORYNOTE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$MEMORYNOTE_KEYSTORE" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$MEMORYNOTE_KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+            chmod 600 "$HOME/.android/debug.keystore"
+            if [ "$MEMORYNOTE_STORE_PASSWORD" != android ] || [ "$MEMORYNOTE_KEY_PASSWORD" != android ]; then
+              echo 'Persistent debug keystore must use the configured Android debug password'; exit 1
+            fi
+          else
+            echo 'Persistent signing secret not configured; update compatibility is not guaranteed.'
+          fi
       - name: Build APK
         working-directory: MemoryNote
         run: |
