@@ -40,6 +40,12 @@ public final class StudyPdfCanvas extends View {
     private int mode, inkColor = Color.rgb(30, 90, 220);
     private float inkThickness = 3;
     private RectF selection;
+    private final ArrayList<RectF> reviewMarks = new ArrayList<RectF>();
+    private final Paint reviewPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    public RectF reviewSelection(){return hasSelection()?new RectF(selection):null;}
+    public void setReviewMarks(java.util.List<RectF> marks){reviewMarks.clear();for(RectF r:marks)reviewMarks.add(new RectF(r));invalidate();}
+    public void focusReview(RectF r){if(page==null||r==null)return;scale=Math.max(1f,Math.min(4f,0.85f/Math.max(r.width(),r.height())));offsetX=(0.5f-r.centerX())*page.getWidth()*actualScale();offsetY=getHeight()/2f-r.centerY()*page.getHeight()*actualScale()-Math.max(0,(getHeight()-page.getHeight()*actualScale())/2f);constrainPan();invalidate();}
+    private void drawReview(Canvas c){for(RectF n:reviewMarks){RectF r=new RectF(left()+n.left*page.getWidth()*actualScale(),top()+n.top*page.getHeight()*actualScale(),left()+n.right*page.getWidth()*actualScale(),top()+n.bottom*page.getHeight()*actualScale());reviewPaint.setStyle(Paint.Style.STROKE);reviewPaint.setStrokeWidth(dp(2));reviewPaint.setColor(0xffc68b24);c.drawRect(r,reviewPaint);reviewPaint.setStyle(Paint.Style.FILL);reviewPaint.setTextSize(dp(19));c.drawText("★",r.left+dp(3),r.top+dp(19),reviewPaint);}}
     private final ArrayList<RectF> searchHighlights = new ArrayList<RectF>();
     private RectF searchTarget;
     private final Paint searchPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -338,6 +344,7 @@ public final class StudyPdfCanvas extends View {
         if (active != null) drawStroke(canvas, active);
         canvas.restore();
         drawSearch(canvas);
+        drawReview(canvas);
         drawTextSelection(canvas);
         if (selection != null && mode != TEXT_SELECT) {
             RectF rect = new RectF(left() + selection.left * page.getWidth() * actualScale(),
