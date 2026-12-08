@@ -6,7 +6,7 @@ import org.json.*;
 import java.util.*;
 import java.time.LocalDate;
 public class NoteDb extends SQLiteOpenHelper {
- public NoteDb(Context c){super(c,"memorynotes.db",null,1);getWritableDatabase();}
+ public NoteDb(Context c){super(c,"memorynotes.db",null,1);getWritableDatabase().execSQL("CREATE TABLE IF NOT EXISTS sync_deleted(id TEXT PRIMARY KEY, stamp INTEGER NOT NULL)");}
  public void onCreate(SQLiteDatabase d){
   d.execSQL("CREATE TABLE subjects(id TEXT PRIMARY KEY,name TEXT NOT NULL)");
   d.execSQL("CREATE TABLE chapters(id TEXT PRIMARY KEY,subject TEXT NOT NULL,name TEXT NOT NULL)");
@@ -24,7 +24,7 @@ public class NoteDb extends SQLiteOpenHelper {
  public void renameGroup(String table,String id,String name){ContentValues v=new ContentValues();v.put("name",name);getWritableDatabase().update(table,v,"id=?",new String[]{id});}
  public void save(Note n)throws JSONException{n.updated=System.currentTimeMillis();ContentValues v=new ContentValues();v.put("id",n.id);v.put("data",n.json().toString());getWritableDatabase().insertWithOnConflict("notes",null,v,SQLiteDatabase.CONFLICT_REPLACE);}
  public ArrayList<Note> query(String text){ArrayList<Note> out=new ArrayList<>();try(Cursor c=getReadableDatabase().rawQuery("SELECT data FROM notes ORDER BY rowid DESC",null)){while(c.moveToNext()){try{Note n=Note.from(new JSONObject(c.getString(0)));if(text.isEmpty()||n.searchable().toLowerCase(Locale.ROOT).contains(text.toLowerCase(Locale.ROOT)))out.add(n);}catch(JSONException e){throw new IllegalStateException("노트를 읽을 수 없습니다",e);}}}out.sort((a,b)->Long.compare(b.updated,a.updated));return out;}
- public void delete(Note n){SQLiteDatabase d=getWritableDatabase();d.beginTransaction();try{d.delete("notes","id=?",new String[]{n.id});d.delete("history","note=?",new String[]{n.id});d.setTransactionSuccessful();}finally{d.endTransaction();}}
+ public void delete(Note n){SQLiteDatabase d=getWritableDatabase();d.beginTransaction();try{ContentValues tomb=new ContentValues();tomb.put("id",n.id);tomb.put("stamp",System.currentTimeMillis());d.insertWithOnConflict("sync_deleted",null,tomb,SQLiteDatabase.CONFLICT_REPLACE);d.delete("notes","id=?",new String[]{n.id});d.delete("history","note=?",new String[]{n.id});d.setTransactionSuccessful();}finally{d.endTransaction();}}
  public void review(Note n,int rating)throws JSONException{
   SQLiteDatabase d=getWritableDatabase();LocalDate today=LocalDate.now();d.beginTransaction();try{n.due=ReviewScheduler.next(today,rating,n.streak).toString();n.streak=ReviewScheduler.streak(rating,n.streak);n.rating=rating;save(n);ContentValues v=new ContentValues();v.put("note",n.id);v.put("day",today.toString());v.put("rating",rating);d.insertOrThrow("history",null,v);d.setTransactionSuccessful();}finally{d.endTransaction();}
  }
@@ -33,7 +33,14 @@ public class NoteDb extends SQLiteOpenHelper {
   SQLiteDatabase snapshotDb=getWritableDatabase();snapshotDb.beginTransaction();try{
   JSONObject o=new JSONObject();o.put("version",1);for(String t:new String[]{"subjects","chapters","notes","history"}){JSONArray rows=new JSONArray();try(Cursor c=getReadableDatabase().query(t,null,null,null,null,null,null)){while(c.moveToNext()){JSONObject row=new JSONObject();for(int i=0;i<c.getColumnCount();i++){String key=c.getColumnName(i);if(c.getType(i)==Cursor.FIELD_TYPE_INTEGER)row.put(key,c.getLong(i));else row.put(key,c.getString(i));}rows.put(row);}}o.put(t,rows);}snapshotDb.setTransactionSuccessful();return o;}finally{snapshotDb.endTransaction();}
  }
+ public JSONObject deletedNotes()throws JSONException{JSONObject o=new JSONObject();try(Cursor c=getReadableDatabase().rawQuery("SELECT id,stamp FROM sync_deleted",null)){while(c.moveToNext())o.put(c.getString(0),c.getLong(1));}return o;}
+ public void mergeSync(JSONObject data,JSONObject deleted)throws JSONException{SQLiteDatabase d=getWritableDatabase();d.beginTransaction();try{
+ for(String table:new String[]{"subjects","chapters"}){JSONArray rows=data.optJSONArray(table);if(rows==null)continue;for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);ContentValues v=new ContentValues();v.put("id",row.getString("id"));v.put("name",row.getString("name"));if(table.equals("chapters"))v.put("subject",row.getString("subject"));d.insertWithOnConflict(table,null,v,SQLiteDatabase.CONFLICT_IGNORE);}}
+ Iterator<String> keys=deleted.keys();while(keys.hasNext()){String id=keys.next();long stamp=deleted.optLong(id);ContentValues v=new ContentValues();v.put("id",id);v.put("stamp",stamp);d.insertWithOnConflict("sync_deleted",null,v,SQLiteDatabase.CONFLICT_IGNORE);d.execSQL("UPDATE sync_deleted SET stamp=max(stamp,?) WHERE id=?",new Object[]{stamp,id});}
+ JSONObject tomb=deletedNotes();Map<String,Note> local=new HashMap<>();for(Note n:query(""))local.put(n.id,n);
+ JSONArray notes=data.optJSONArray("notes");if(notes!=null)for(int i=0;i<notes.length();i++){JSONObject row=notes.getJSONObject(i);Note n=Note.from(new JSONObject(row.getString("data")));Note prev=local.get(n.id);if(tomb.optLong(n.id)>=n.updated||prev!=null&&prev.updated>=n.updated)continue;ContentValues v=new ContentValues();v.put("id",n.id);v.put("data",n.json().toString());d.insertWithOnConflict("notes",null,v,SQLiteDatabase.CONFLICT_REPLACE);}
+ for(Note n:query(""))if(tomb.has(n.id)&&tomb.optLong(n.id)>=n.updated){d.delete("notes","id=?",new String[]{n.id});d.delete("history","note=?",new String[]{n.id});}d.setTransactionSuccessful();}finally{d.endTransaction();}}
  public void restore(JSONObject snapshot)throws JSONException{
-  SQLiteDatabase d=getWritableDatabase();d.beginTransaction();try{for(String t:new String[]{"history","notes","chapters","subjects"}){d.delete(t,null,null);JSONArray rows=snapshot.getJSONArray(t);for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);ContentValues v=new ContentValues();Iterator<String> it=row.keys();while(it.hasNext()){String key=it.next();Object value=row.get(key);if(value instanceof Number)v.put(key,((Number)value).longValue());else v.put(key,value.toString());}d.insertOrThrow(t,null,v);}}d.setTransactionSuccessful();}finally{d.endTransaction();}
+  SQLiteDatabase d=getWritableDatabase();d.beginTransaction();try{d.delete("sync_deleted",null,null);for(String t:new String[]{"history","notes","chapters","subjects"}){d.delete(t,null,null);JSONArray rows=snapshot.getJSONArray(t);for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);ContentValues v=new ContentValues();Iterator<String> it=row.keys();while(it.hasNext()){String key=it.next();Object value=row.get(key);if(value instanceof Number)v.put(key,((Number)value).longValue());else v.put(key,value.toString());}d.insertOrThrow(t,null,v);}}d.setTransactionSuccessful();}finally{d.endTransaction();}
  }
 }
