@@ -46,6 +46,10 @@ public final class StudyPdfCanvas extends View {
     public RectF reviewScreenRect(RectF n){if(page==null||n==null)return null;return new RectF(left()+n.left*page.getWidth()*actualScale(),top()+n.top*page.getHeight()*actualScale(),left()+n.right*page.getWidth()*actualScale(),top()+n.bottom*page.getHeight()*actualScale());}
     public void reviewLayoutChanged(){if(reviewLayout!=null)reviewLayout.run();}
     private final ArrayList<RectF> reviewMarks = new ArrayList<RectF>();
+    private final ArrayList<RectF> linkMarks=new ArrayList<>();
+    private final Paint linkPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    public void setLinkMarks(java.util.List<RectF> marks){linkMarks.clear();for(RectF r:marks)linkMarks.add(new RectF(r));invalidate();}
+    private void drawLinks(Canvas c){for(RectF n:linkMarks){RectF r=reviewScreenRect(n);if(r==null)continue;linkPaint.setColor(0x183b82f6);linkPaint.setStyle(Paint.Style.FILL);c.drawRoundRect(r,dp(4),dp(4),linkPaint);linkPaint.setColor(0xff3182ce);linkPaint.setStyle(Paint.Style.STROKE);linkPaint.setStrokeWidth(dp(1.5f));c.drawRoundRect(r,dp(4),dp(4),linkPaint);linkPaint.setStyle(Paint.Style.FILL);linkPaint.setTextSize(dp(15));c.drawText("↗",r.left+dp(4),r.top+dp(16),linkPaint);}}
     private final Paint reviewPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     public RectF reviewSelection(){return hasSelection()?new RectF(selection):null;}
     public void setReviewMarks(java.util.List<RectF> marks){reviewMarks.clear();for(RectF r:marks)reviewMarks.add(new RectF(r));invalidate();}
@@ -196,7 +200,7 @@ public final class StudyPdfCanvas extends View {
         offsetX = finite(panX) ? panX : 0;
         offsetY = finite(panY) ? panY : 0;
         selection = null;
-        reviewMarks.clear();
+        reviewMarks.clear();linkMarks.clear();
         searchHighlights.clear(); searchTarget=null;
         strokes.clear();
         history.clear();
@@ -352,6 +356,7 @@ public final class StudyPdfCanvas extends View {
         if(cursorVisible && erasingGesture){selectionPaint.setStyle(Paint.Style.STROKE);selectionPaint.setStrokeWidth(dp(1.5f));selectionPaint.setColor(0xff666666);canvas.drawCircle(lastX,lastY,EraserPanel.radius(getContext(),eraserSize),selectionPaint);}
         drawSearch(canvas);
         drawReview(canvas);
+        drawLinks(canvas);
         reviewLayoutChanged();
         drawTextSelection(canvas);
         if (selection != null && mode != TEXT_SELECT) {
