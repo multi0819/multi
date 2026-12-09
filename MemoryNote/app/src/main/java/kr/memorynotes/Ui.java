@@ -16,7 +16,7 @@ public final class Ui {
  public LinearLayout studyLegend(){LinearLayout legend=col();legend.addView(text("제목·문제",12,ink));legend.addView(text("답 전체  ·  파랑",12,answerColor));legend.addView(text("가림 문구  ·  주황",12,clozeColor));return legend;}
  public TextView title(String s){TextView t=text(s,27,ink);t.setTypeface(null,Typeface.BOLD);t.setPadding(0,dp(8),0,dp(10));return t;}
  public void gap(LinearLayout l,int h){View v=new View(a);l.addView(v,new LinearLayout.LayoutParams(1,dp(h)));}
- public LinearLayout card(LinearLayout parent){LinearLayout c=col();c.setPadding(dp(18),dp(16),dp(18),dp(16));c.setBackground(shape(surface,18));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(5),0,dp(7));parent.addView(c,p);return c;}
+ public LinearLayout card(LinearLayout parent){LinearLayout c=col();c.setPadding(dp(12),dp(10),dp(12),dp(10));c.setBackground(shape(surface,18));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(5),0,dp(7));parent.addView(c,p);return c;}
  public LinearLayout section(LinearLayout parent,String label,int kind){
   boolean dark=a.getPreferences(0).getBoolean("dark",false);
   String[] light={"#195CAC","#B12B35","#935000","#596775"};
@@ -31,32 +31,32 @@ public final class Ui {
   LinearLayout body=col();body.setPadding(dp(16),dp(14),dp(16),dp(16));box.addView(body);return body;
  }
  private Button styledButton(String label,int foreground,int fill,int edge,Runnable action){
-  Button b=new Button(a);b.setAllCaps(false);b.setText(label);b.setTextSize(15*scale);b.setTextColor(foreground);b.setMinHeight(dp(52));b.setPadding(dp(12),dp(10),dp(12),dp(10));
+  Button b=new Button(a);b.setAllCaps(false);b.setText(label);b.setTextSize(15*scale);b.setTextColor(foreground);b.setMinimumWidth(0);b.setMinWidth(0);b.setMinHeight(dp(44));b.setMinimumHeight(dp(44));b.setMaxLines(2);b.setEllipsize(android.text.TextUtils.TruncateAt.END);b.setPadding(dp(8),dp(6),dp(8),dp(6));
   android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
   GradientDrawable normal=shape(fill,12);normal.setStroke(dp(1),edge);
   GradientDrawable pressed=shape(edge,12);pressed.setStroke(dp(2),foreground);
   states.addState(new int[]{android.R.attr.state_pressed},pressed);states.addState(new int[]{},normal);b.setBackgroundTintList(null);b.setBackground(states);b.setOnClickListener(v->action.run());
-  LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.setMargins(0,dp(5),0,dp(5));b.setLayoutParams(params);return b;
+  LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.setMargins(0,dp(3),0,dp(3));b.setLayoutParams(params);return b;
  }
  public Button button(String s,Runnable f){boolean dark=a.getPreferences(0).getBoolean("dark",false);return styledButton(s,dark?Color.parseColor("#E3E7ED"):Color.parseColor("#20503D"),dark?Color.parseColor("#2C3037"):Color.parseColor("#E4F0E9"),dark?Color.parseColor("#515966"):Color.parseColor("#A5C5B2"),f);}
  public Button primary(String s,Runnable f){boolean dark=a.getPreferences(0).getBoolean("dark",false);return styledButton(s,dark?Color.parseColor("#F4F7F8"):bg,dark?Color.parseColor("#356F68"):green,dark?Color.parseColor("#5A9C92"):green,f);}
  public Button navigation(String label,boolean selected,Runnable action){if(!selected)return button(label,action);boolean dark=a.getPreferences(0).getBoolean("dark",false);Button b=styledButton(label,dark?Color.parseColor("#B9E8DF"):Color.parseColor("#164B40"),dark?Color.parseColor("#304C49"):Color.parseColor("#CBE5DA"),green,action);b.setTypeface(null,Typeface.BOLD);b.setSelected(true);b.setContentDescription(label+" · 선택됨");return b;}
  public Button answerButton(String s,Runnable f){boolean dark=a.getPreferences(0).getBoolean("dark",false);return styledButton(s,dark?Color.parseColor("#D5E8FF"):Color.parseColor("#154D8F"),dark?Color.parseColor("#293B50"):Color.parseColor("#E2EEFF"),answerColor,f);}
  public Button clozeButton(String s,Runnable f){boolean dark=a.getPreferences(0).getBoolean("dark",false);return styledButton(s,dark?Color.parseColor("#FFE3BC"):Color.parseColor("#853C00"),dark?Color.parseColor("#493D2C"):Color.parseColor("#FFF0D9"),clozeColor,f);}
- public void weighted(LinearLayout row,View v){row.addView(v,new LinearLayout.LayoutParams(0,-2,1));}
+ public void weighted(LinearLayout row,View v){if(v instanceof Button){Button b=(Button)v;b.setSingleLine(true);b.setEllipsize(android.text.TextUtils.TruncateAt.END);b.setTextSize(12*scale);b.setPadding(dp(3),dp(4),dp(3),dp(4));b.setTooltipText(b.getText());}row.addView(v,new LinearLayout.LayoutParams(0,-2,1));}
  public EditText edit(LinearLayout p,String label,String value,int lines){p.addView(text(label,13,muted));EditText e=new PictureEditText(a);e.setTextColor(ink);e.setHintTextColor(muted);e.setTextSize(16*scale);e.setText(value);e.setGravity(Gravity.TOP);e.setMinLines(lines);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);GradientDrawable field=shape(a.getPreferences(0).getBoolean("dark",false)?Color.parseColor("#1B1E23"):Color.parseColor("#F4F8F5"),10);field.setStroke(dp(1),line);e.setBackground(field);e.setPadding(dp(12),dp(12),dp(12),dp(12));p.addView(e,new LinearLayout.LayoutParams(-1,-2));gap(p,10);return e;}
  public void setOptions(Spinner spinner,String[] values,int selected){
   ArrayAdapter<String> adapter=new ArrayAdapter<String>(a,android.R.layout.simple_spinner_item,values){
-   private View item(String value,View recycled){
+   private View item(String value,View recycled,boolean drop){
     TextView t=recycled instanceof TextView?(TextView)recycled:new TextView(a);
     t.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,-2));
-    t.setText(value);t.setTextColor(ink);t.setTextSize(16*scale);
-    t.setSingleLine(false);t.setMaxLines(Integer.MAX_VALUE);t.setEllipsize(null);
+    t.setText(value);t.setTextColor(ink);t.setTextSize((drop?15:13)*scale);
+    t.setSingleLine(!drop);t.setMaxLines(drop?3:1);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
     t.setIncludeFontPadding(true);t.setGravity(Gravity.CENTER_VERTICAL);
-    t.setMinHeight(dp(52));t.setPadding(dp(12),dp(12),dp(12),dp(12));
+    t.setMinHeight(dp(drop?48:40));t.setPadding(dp(6),dp(5),dp(6),dp(5));
     t.setBackgroundColor(surface);return t;
    }
-   public View getView(int pos,View old,ViewGroup parent){return item(getItem(pos),old);}
+   public View getView(int pos,View old,ViewGroup parent){return item(getItem(pos),old,false);}
    public View getDropDownView(int pos,View old,ViewGroup parent){return item(getItem(pos),old);}
   };
   adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);spinner.setAdapter(adapter);spinner.setSelection(Math.max(0,selected));spinner.setPopupBackgroundDrawable(shape(surface,12));
