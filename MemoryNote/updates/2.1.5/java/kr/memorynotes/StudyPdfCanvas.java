@@ -419,7 +419,7 @@ public final class StudyPdfCanvas extends View {
 
     @Override public boolean onTouchEvent(MotionEvent event) {
         if (page == null || page.isRecycled()) return false;
-        if(mode==LASER){if(event.getActionMasked()==MotionEvent.ACTION_DOWN&&event.getToolType(0)==MotionEvent.TOOL_TYPE_FINGER)laser.clear();if(event.getToolType(0)!=MotionEvent.TOOL_TYPE_FINGER||laser.active)return laser.touch(event);}
+        if(mode==LASER){if(event.getToolType(0)!=MotionEvent.TOOL_TYPE_FINGER||laser.active)return laser.touch(event);}
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN && event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER
                 && (mode == PEN || mode == ERASER)) protectUnreadableInk();
