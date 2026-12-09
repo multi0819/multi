@@ -57,7 +57,7 @@ public final class Ui {
     t.setBackgroundColor(surface);return t;
    }
    public View getView(int pos,View old,ViewGroup parent){return item(getItem(pos),old,false);}
-   public View getDropDownView(int pos,View old,ViewGroup parent){return item(getItem(pos),old);}
+   public View getDropDownView(int pos,View old,ViewGroup parent){return item(getItem(pos),old,true);}
   };
   adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);spinner.setAdapter(adapter);spinner.setSelection(Math.max(0,selected));spinner.setPopupBackgroundDrawable(shape(surface,12));
   if(spinner.getBackground()!=null)spinner.getBackground().mutate().setTint(green);
