@@ -7,13 +7,13 @@ public class NoteEditor {
   a.shell("노트 작성","유형에 맞는 입력란으로 간단하게 정리하세요.",false);
   a.u.pictures=note.images;
   Ui u=a.u;LinearLayout p=a.content,c=u.card(p);
-  LinkedHashMap<String,String> subjects=a.db.groups("subjects",null);subjectIds.addAll(subjects.keySet());
+  LinkedHashMap<String,String> subjects=a.db.groups("subjects",null);subjectIds.clear();subjectIds.addAll(subjects.keySet());
   if(subjectIds.isEmpty()){u.message("과목을 먼저 추가하세요.");a.show("과목");return;}
-  subject=u.spinner(c,"과목",subjects.values().toArray(new String[0]),subjectIds.indexOf(note.subject));
-  chapter=u.spinner(c,"단원",new String[]{"단원 없음"},0);refreshChapters();
+  subject=u.compactSpinner(c,"과목",subjects.values().toArray(new String[0]),subjectIds.indexOf(note.subject));
+  chapter=u.compactSpinner(c,"단원",new String[]{"단원 없음"},0);refreshChapters();
   activeType=note.type;
-  type=u.spinner(c,"노트 유형",new String[]{"일반 노트","문답 카드","오답노트"},Arrays.asList("일반 노트","문답 카드","오답노트").indexOf(note.type));
-  u.gap(c,12);
+  type=u.compactSpinner(c,"노트 유형",new String[]{"일반 노트","문답 카드","오답노트"},Arrays.asList("일반 노트","문답 카드","오답노트").indexOf(note.type));
+  u.gap(c,6);
   generalFields=u.col();c.addView(generalFields);
   title=u.edit(generalFields,"제목 *",note.title,1);
   body=u.edit(generalFields,"내용",note.body,5);addStudyControls(generalFields,body);
