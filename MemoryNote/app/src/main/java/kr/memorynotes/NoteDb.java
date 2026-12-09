@@ -6,7 +6,8 @@ import org.json.*;
 import java.util.*;
 import java.time.LocalDate;
 public class NoteDb extends SQLiteOpenHelper {
- public NoteDb(Context c){super(c,"memorynotes.db",null,1);getWritableDatabase().execSQL("CREATE TABLE IF NOT EXISTS sync_deleted(id TEXT PRIMARY KEY, stamp INTEGER NOT NULL)");}
+ final Context context;
+ public NoteDb(Context c){super(c,"memorynotes.db",null,1);context=c.getApplicationContext();getWritableDatabase().execSQL("CREATE TABLE IF NOT EXISTS sync_deleted(id TEXT PRIMARY KEY, stamp INTEGER NOT NULL)");}
  public void onCreate(SQLiteDatabase d){
   d.execSQL("CREATE TABLE subjects(id TEXT PRIMARY KEY,name TEXT NOT NULL)");
   d.execSQL("CREATE TABLE chapters(id TEXT PRIMARY KEY,subject TEXT NOT NULL,name TEXT NOT NULL)");
@@ -27,7 +28,7 @@ public class NoteDb extends SQLiteOpenHelper {
  public ArrayList<Note> query(String text){ArrayList<Note> out=new ArrayList<>();try(Cursor c=getReadableDatabase().rawQuery("SELECT data FROM notes ORDER BY rowid DESC",null)){while(c.moveToNext()){try{Note n=Note.from(new JSONObject(c.getString(0)));if(text.isEmpty()||n.searchable().toLowerCase(Locale.ROOT).contains(text.toLowerCase(Locale.ROOT)))out.add(n);}catch(JSONException e){throw new IllegalStateException("노트를 읽을 수 없습니다",e);}}}out.sort((a,b)->Long.compare(b.updated,a.updated));return out;}
  public void delete(Note n){SQLiteDatabase d=getWritableDatabase();d.beginTransaction();try{ContentValues tomb=new ContentValues();tomb.put("id",n.id);tomb.put("stamp",System.currentTimeMillis());d.insertWithOnConflict("sync_deleted",null,tomb,SQLiteDatabase.CONFLICT_REPLACE);d.delete("notes","id=?",new String[]{n.id});d.delete("history","note=?",new String[]{n.id});d.setTransactionSuccessful();}finally{d.endTransaction();}}
  public void review(Note n,int rating)throws JSONException{
-  SQLiteDatabase d=getWritableDatabase();LocalDate today=LocalDate.now();d.beginTransaction();try{n.due=ReviewScheduler.next(today,rating,n.streak).toString();n.streak=ReviewScheduler.streak(rating,n.streak);n.rating=rating;save(n);ContentValues v=new ContentValues();v.put("note",n.id);v.put("day",today.toString());v.put("rating",rating);d.insertOrThrow("history",null,v);d.setTransactionSuccessful();}finally{d.endTransaction();}
+  SQLiteDatabase d=getWritableDatabase();LocalDate today=LocalDate.now();d.beginTransaction();try{n.due=ReviewScheduler.next(context,today,rating,n.streak).toString();n.streak=ReviewScheduler.streak(rating,n.streak);n.rating=rating;save(n);ContentValues v=new ContentValues();v.put("note",n.id);v.put("day",today.toString());v.put("rating",rating);d.insertOrThrow("history",null,v);d.setTransactionSuccessful();}finally{d.endTransaction();}
  }
  public LinkedHashMap<String,Integer> history(){LinkedHashMap<String,Integer> out=new LinkedHashMap<>();try(Cursor c=getReadableDatabase().rawQuery("SELECT day,COUNT(*) FROM history GROUP BY day ORDER BY day DESC LIMIT 30",null)){while(c.moveToNext())out.put(c.getString(0),c.getInt(1));}return out;}
  public JSONObject snapshot()throws JSONException{
