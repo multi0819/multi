@@ -6,7 +6,7 @@ public class MainActivity extends Activity {
  void endBusy(){busy=false;if(busyDialog!=null){busyDialog.dismiss();busyDialog=null;}}
  public void onCreate(Bundle b){super.onCreate(b);db=new NoteDb(this);u=new Ui(this);if(b!=null){page=b.getString("page","홈");subjectFilter=b.getString("subject","");}show(page);}
  protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("page",page);b.putString("subject",subjectFilter);}
- public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);}
+ public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);if("홈".equals(page)&&editor==null&&review==null&&backAction==null&&!busy)home();}
  protected void onResume(){super.onResume();ReviewLan.resume(this);}
  protected void onPause(){ReviewLan.pause(this);if(editor!=null)editor.persistDraft();super.onPause();}
  protected void onDestroy(){ReviewLan.destroy(this);if(speech!=null)speech.detach();super.onDestroy();}
