@@ -63,6 +63,17 @@ public final class Ui {
   if(spinner.getBackground()!=null)spinner.getBackground().mutate().setTint(green);
  }
  public Spinner spinner(LinearLayout p,String label,String[] values,int selected){if(!label.isEmpty())p.addView(text(label,13,muted));Spinner spinner=new Spinner(a,Spinner.MODE_DROPDOWN);setOptions(spinner,values,selected);p.addView(spinner,new LinearLayout.LayoutParams(-1,-2));gap(p,10);return spinner;}
+ public Spinner compactSpinner(LinearLayout parent,String label,String[] values,int selected){
+  TextView caption=text(label,11,muted);caption.setIncludeFontPadding(false);parent.addView(caption);
+  Spinner spinner=new Spinner(a,Spinner.MODE_DROPDOWN);
+  ArrayAdapter<String> adapter=new ArrayAdapter<String>(a,android.R.layout.simple_spinner_item,values){
+   private TextView item(int position,boolean drop){TextView t=new TextView(a);t.setText(getItem(position));t.setTextColor(ink);t.setTextSize((drop?14:12)*scale);t.setGravity(Gravity.CENTER_VERTICAL);t.setIncludeFontPadding(false);t.setPadding(dp(5),0,dp(5),0);t.setMinHeight(dp(drop?48:36));t.setBackgroundColor(surface);t.setSingleLine(!drop);if(!drop)t.setEllipsize(android.text.TextUtils.TruncateAt.END);return t;}
+   public View getView(int position,View old,ViewGroup parent){return item(position,false);}
+   public View getDropDownView(int position,View old,ViewGroup parent){return item(position,true);}
+  };
+  spinner.setAdapter(adapter);spinner.setSelection(Math.max(0,selected));spinner.setContentDescription(label);spinner.setPopupBackgroundDrawable(shape(surface,10));if(spinner.getBackground()!=null)spinner.getBackground().mutate().setTint(green);parent.addView(spinner,new LinearLayout.LayoutParams(-1,dp(40)));return spinner;
+ }
+ public EditText compactSearch(LinearLayout parent,String hint){EditText e=new EditText(a);e.setSingleLine(true);e.setHint(hint);e.setTextColor(ink);e.setHintTextColor(muted);e.setTextSize(13*scale);e.setPadding(dp(10),0,dp(10),0);GradientDrawable field=shape(bg,8);field.setStroke(dp(1),line);e.setBackground(field);parent.addView(e,new LinearLayout.LayoutParams(-1,dp(42)));return e;}
  public void confirm(String title,String message,Runnable yes){new AlertDialog.Builder(a).setTitle(title).setMessage(message).setNegativeButton("취소",null).setPositiveButton("확인",(d,w)->yes.run()).show();}
  public void message(String message){new AlertDialog.Builder(a).setMessage(message).setPositiveButton("확인",null).show();}
 }
