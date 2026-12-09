@@ -15,7 +15,9 @@ final class InkToolIcon extends Drawable{
  case 5:c.drawLine(4,20,14,10,p);c.drawLine(6,22,16,12,p);c.drawLine(17,2,17,7,p);c.drawLine(14,5,20,5,p);c.drawLine(22,10,19,10,p);c.drawCircle(16,10,2,p);break;
  case 6:c.drawLine(4,12,20,12,p);c.drawLine(4,12,9,7,p);c.drawLine(4,12,9,17,p);break;
  case 7:p.setStyle(Paint.Style.FILL);c.drawCircle(12,12,8,p);break;
+ case 9:for(int j=0;j<6;j++){p.setColor(Color.HSVToColor(new float[]{j*60f,.7f,1f}));p.setStrokeWidth(3);c.drawArc(4,4,20,20,j*60,60,false,p);}p.setColor(color);p.setStyle(Paint.Style.FILL);c.drawCircle(12,12,4,p);break;
+ case 10:c.drawRoundRect(5,10,19,21,2,2,p);c.drawArc(8,2,16,15,180,180,false,p);break;
  default:c.drawRoundRect(5,10,19,21,2,2,p);c.drawArc(8,2,16,15,180,180,false,p);break;}c.restore();}
  public void setAlpha(int a){p.setAlpha(a);}public void setColorFilter(ColorFilter f){p.setColorFilter(f);}public int getOpacity(){return PixelFormat.TRANSLUCENT;}
- static void apply(Button b,int kind,int color){InkToolIcon d=new InkToolIcon(kind,color);int px=Math.round(23*b.getResources().getDisplayMetrics().density);d.setBounds(0,0,px,px);b.setText("");b.setPadding(0,0,0,0);b.setGravity(Gravity.CENTER);b.setCompoundDrawables(null,d,null,null);b.setCompoundDrawablePadding(0);b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);}
+ static void apply(Button b,int kind,int color){InkToolIcon d=new InkToolIcon(kind,color);int px=Math.round(23*b.getResources().getDisplayMetrics().density);d.setBounds(0,0,px,px);b.setText("");b.setPadding(0,Math.round(9*b.getResources().getDisplayMetrics().density),0,0);b.setGravity(Gravity.CENTER);b.setCompoundDrawables(null,d,null,null);b.setCompoundDrawablePadding(0);b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);}
 }
