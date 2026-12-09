@@ -27,7 +27,8 @@ import java.util.ArrayList;
  * setPage transfers ownership of its bitmap. Never recycle that bitmap externally.
  */
 public final class StudyPdfCanvas extends View {
-    private static final int NAVIGATE = 0, SELECT = 1, PEN = 2, ERASER = 3, TEXT_SELECT = 4;
+    private static final int NAVIGATE = 0, SELECT = 1, PEN = 2, ERASER = 3, TEXT_SELECT = 4, LASER = 5;
+    private final LaserPointer laser=new LaserPointer(this);
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint inkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint selectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -200,7 +201,7 @@ public final class StudyPdfCanvas extends View {
         offsetX = finite(panX) ? panX : 0;
         offsetY = finite(panY) ? panY : 0;
         selection = null;
-        reviewMarks.clear();linkMarks.clear();
+        laser.clear();reviewMarks.clear();linkMarks.clear();
         searchHighlights.clear(); searchTarget=null;
         strokes.clear();
         history.clear();
@@ -229,9 +230,10 @@ public final class StudyPdfCanvas extends View {
     }
     public void setMode(int value) {
         swipeEligible = false;
-        if (value < NAVIGATE || value > TEXT_SELECT) throw new IllegalArgumentException("Unknown PDF tool");
+        if (value < NAVIGATE || value > LASER) throw new IllegalArgumentException("Unknown PDF tool");
         if (mode == TEXT_SELECT && value != mode) cancelTextSelection();
         cancelEdit();
+        laser.clear();
         mode = value;
         releaseParent();
         invalidate();
@@ -357,6 +359,7 @@ public final class StudyPdfCanvas extends View {
         drawSearch(canvas);
         drawReview(canvas);
         drawLinks(canvas);
+        laser.draw(canvas);
         reviewLayoutChanged();
         drawTextSelection(canvas);
         if (selection != null && mode != TEXT_SELECT) {
@@ -416,6 +419,7 @@ public final class StudyPdfCanvas extends View {
 
     @Override public boolean onTouchEvent(MotionEvent event) {
         if (page == null || page.isRecycled()) return false;
+        if(mode==LASER){if(event.getActionMasked()==MotionEvent.ACTION_DOWN&&event.getToolType(0)==MotionEvent.TOOL_TYPE_FINGER)laser.clear();if(event.getToolType(0)!=MotionEvent.TOOL_TYPE_FINGER||laser.active)return laser.touch(event);}
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN && event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER
                 && (mode == PEN || mode == ERASER)) protectUnreadableInk();
@@ -482,7 +486,7 @@ public final class StudyPdfCanvas extends View {
                 } else erase(x, y);
             }
         } else if (action == MotionEvent.ACTION_MOVE && gesture) {
-            if (mode == NAVIGATE || (fingerGesture && (mode == PEN || mode == ERASER))) {
+            if (mode == NAVIGATE || (fingerGesture && (mode == PEN || mode == ERASER || mode == LASER))) {
                 if (!viewportLocked) {
                     offsetX += x - lastX; offsetY += y - lastY; constrainPan();
                 }
