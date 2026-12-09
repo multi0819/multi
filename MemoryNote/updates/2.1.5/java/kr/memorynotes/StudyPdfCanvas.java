@@ -39,6 +39,8 @@ public final class StudyPdfCanvas extends View {
     private float scale = 1, offsetX, offsetY;
     private int mode, inkColor = Color.rgb(30, 90, 220);
     private float inkThickness = 3;
+    private boolean partialEraser=true, erasingGesture=false; private int eraserSize=5; private boolean cursorVisible=false;
+    public void setEraser(boolean partial,int size){partialEraser=partial;eraserSize=size;invalidate();}
     private RectF selection;
     Runnable reviewLayout;
     public RectF reviewScreenRect(RectF n){if(page==null||n==null)return null;return new RectF(left()+n.left*page.getWidth()*actualScale(),top()+n.top*page.getHeight()*actualScale(),left()+n.right*page.getWidth()*actualScale(),top()+n.bottom*page.getHeight()*actualScale());}
@@ -347,6 +349,7 @@ public final class StudyPdfCanvas extends View {
         drawInk(canvas);
         if (active != null) drawStroke(canvas, active);
         canvas.restore();
+        if(cursorVisible && erasingGesture){selectionPaint.setStyle(Paint.Style.STROKE);selectionPaint.setStrokeWidth(dp(1.5f));selectionPaint.setColor(0xff666666);canvas.drawCircle(lastX,lastY,EraserPanel.radius(getContext(),eraserSize),selectionPaint);}
         drawSearch(canvas);
         drawReview(canvas);
         reviewLayoutChanged();
@@ -438,6 +441,8 @@ public final class StudyPdfCanvas extends View {
         float x = event.getX(index), y = event.getY(index);
         if (action == MotionEvent.ACTION_DOWN) {
             lastX = x; lastY = y;
+            erasingGesture=mode==ERASER || (mode==PEN && (event.getToolType(index)==MotionEvent.TOOL_TYPE_ERASER || (event.getButtonState() & MotionEvent.BUTTON_STYLUS_PRIMARY)!=0));
+            cursorVisible=erasingGesture&&!fingerGesture;
             if (mode == TEXT_SELECT) {
                 textDragHandle = hitTextHandle(x, y);
                 if (textDragHandle >= 0 && textHandleStart != null && textHandleEnd != null) {
@@ -466,7 +471,7 @@ public final class StudyPdfCanvas extends View {
             } else if (!fingerGesture && !inkLoadFailed && (mode == PEN || mode == ERASER) && inside(x, y)) {
                 beforeGesture = new ArrayList<Stroke>(strokes);
                 changed = false;
-                if (mode == PEN) {
+                if (!erasingGesture) {
                     active = new Stroke(inkColor, dp(inkThickness) / actualScale() / page.getWidth());
                     addPoint(x, y);
                 } else erase(x, y);
@@ -485,8 +490,8 @@ public final class StudyPdfCanvas extends View {
                 for (int h = 0; h < event.getHistorySize(); h++)
                     addPoint(event.getHistoricalX(index, h), event.getHistoricalY(index, h));
                 addPoint(x, y);
-            } else if (mode == ERASER && beforeGesture != null) {
-                eraseLine(lastX, lastY, x, y);
+            } else if (erasingGesture && beforeGesture != null) {
+                float px=lastX,py=lastY;for(int h=0;h<event.getHistorySize();h++){float hx=event.getHistoricalX(index,h),hy=event.getHistoricalY(index,h);eraseLine(px,py,hx,hy);px=hx;py=hy;}eraseLine(px,py,x,y);
             }
             lastX = x; lastY = y;
         } else if (action == MotionEvent.ACTION_UP) {
@@ -503,6 +508,8 @@ public final class StudyPdfCanvas extends View {
             if (mode == PEN && active != null) {
                 addPoint(x, y); strokes.add(active); active = null; changed = true;
             }
+            if(erasingGesture&&beforeGesture!=null)eraseLine(lastX,lastY,x,y);
+            cursorVisible=false;
             if (beforeGesture != null && changed) { remember(beforeGesture); dirty = true; saveInk(); }
             beforeGesture = null;
             if (selection != null && !hasSelection()) selection = null;
@@ -542,30 +549,26 @@ public final class StudyPdfCanvas extends View {
         return closest;
     }
     private void eraseLine(float ax, float ay, float bx, float by) {
-        int count = Math.max(1, (int) Math.ceil(Math.hypot(bx - ax, by - ay) / dp(6)));
+        int count = Math.max(1, (int) Math.ceil(Math.hypot(bx - ax, by - ay) / Math.max(dp(1),EraserPanel.radius(getContext(),eraserSize)/2)));
         for (int i = 1; i <= count; i++) erase(ax + (bx - ax) * i / count, ay + (by - ay) * i / count);
     }
-    private void erase(float vx, float vy) {
-        float x = (vx - left()) / actualScale(), y = (vy - top()) / actualScale();
-        for (int s = strokes.size() - 1; s >= 0; s--) {
-            Stroke stroke = strokes.get(s);
-            float radius = dp(14) / actualScale() + stroke.width * page.getWidth() / 2;
-            boolean hit = false;
-            for (int i = 0; i < stroke.points.size(); i += 2) {
-                float bx = stroke.points.get(i) * page.getWidth(), by = stroke.points.get(i + 1) * page.getHeight();
-                float ax = i == 0 ? bx : stroke.points.get(i - 2) * page.getWidth();
-                float ay = i == 0 ? by : stroke.points.get(i - 1) * page.getHeight();
-                float dx = bx - ax, dy = by - ay;
-                float t = dx * dx + dy * dy == 0 ? 0 : clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1);
-                if (Math.hypot(x - ax - t * dx, y - ay - t * dy) <= radius) { hit = true; break; }
-            }
-            if (hit) { strokes.remove(s); changed = true; }
+    private void erase(float vx,float vy){
+        float x=(vx-left())/actualScale(),y=(vy-top())/actualScale();
+        float w=page.getWidth(),h=page.getHeight();
+        for(int s=strokes.size()-1;s>=0;s--){
+            Stroke old=strokes.get(s);float[] p=new float[old.points.size()];
+            for(int i=0;i<p.length;i+=2){p[i]=old.points.get(i)*w;p[i+1]=old.points.get(i+1)*h;}
+            float radius=EraserPanel.radius(getContext(),eraserSize)/actualScale()+old.width*w/2;
+            ArrayList<float[]> pieces=EraserGeometry.cut(p,x,y,radius);
+            if(pieces==null)continue;strokes.remove(s);changed=true;
+            if(partialEraser){int at=s;for(float[] piece:pieces){Stroke part=new Stroke(old.color,old.width);for(int i=0;i<piece.length;i+=2){part.points.add(clamp(piece[i]/w,0,1));part.points.add(clamp(piece[i+1]/h,0,1));}strokes.add(at++,part);}}
         }
     }
     private void cancelEdit() {
         if (textDragging) cancelTextSelection();
         swipeEligible = false;
         active = null;
+        cursorVisible=false;erasingGesture=false;
         if (beforeGesture != null) { strokes.clear(); strokes.addAll(beforeGesture); beforeGesture = null; }
         if (gesture && mode == SELECT) selection = null;
         gesture = false;
