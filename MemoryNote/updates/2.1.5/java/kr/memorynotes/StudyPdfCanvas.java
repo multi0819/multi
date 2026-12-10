@@ -55,7 +55,7 @@ public final class StudyPdfCanvas extends View {
     public RectF reviewSelection(){return hasSelection()?new RectF(selection):null;}
     public void setReviewMarks(java.util.List<RectF> marks){reviewMarks.clear();for(RectF r:marks)reviewMarks.add(new RectF(r));invalidate();}
     public void focusReview(RectF r){if(page==null||r==null)return;scale=Math.max(1f,Math.min(4f,Math.min(getWidth()*0.88f/(r.width()*page.getWidth()*fit()),Math.max(dp(80),getHeight()-dp(100))/(r.height()*page.getHeight()*fit()))));offsetX=(0.5f-r.centerX())*page.getWidth()*actualScale();offsetY=getHeight()/2f-r.centerY()*page.getHeight()*actualScale()-Math.max(0,(getHeight()-page.getHeight()*actualScale())/2f);constrainPan();invalidate();}
-    private void drawReview(Canvas c){for(RectF n:reviewMarks){RectF r=new RectF(left()+n.left*page.getWidth()*actualScale(),top()+n.top*page.getHeight()*actualScale(),left()+n.right*page.getWidth()*actualScale(),top()+n.bottom*page.getHeight()*actualScale());reviewPaint.setStyle(Paint.Style.STROKE);reviewPaint.setStrokeWidth(dp(2));reviewPaint.setColor(0xffc68b24);c.drawRect(r,reviewPaint);reviewPaint.setStyle(Paint.Style.FILL);reviewPaint.setTextSize(dp(19));c.drawText("★",r.left+dp(3),r.top+dp(19),reviewPaint);}}
+    private void drawReview(Canvas c){for(RectF n:reviewMarks){RectF r=new RectF(left()+n.left*page.getWidth()*actualScale(),top()+n.top*page.getHeight()*actualScale(),left()+n.right*page.getWidth()*actualScale(),top()+n.bottom*page.getHeight()*actualScale());reviewPaint.setStyle(Paint.Style.STROKE);reviewPaint.setStrokeWidth(dp(1));reviewPaint.setColor(0xffc68b24);c.drawRect(r,reviewPaint);reviewPaint.setStyle(Paint.Style.FILL);reviewPaint.setTextSize(dp(19));c.drawText("★",r.left+dp(3),r.top+dp(19),reviewPaint);}}
     private final ArrayList<RectF> searchHighlights = new ArrayList<RectF>();
     private RectF searchTarget;
     private final Paint searchPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -369,16 +369,16 @@ public final class StudyPdfCanvas extends View {
                     top() + selection.bottom * page.getHeight() * actualScale());
             // Draw in view pixels so the outline stays readable at every zoom level.
             selectionPaint.setStyle(Paint.Style.FILL);
-            selectionPaint.setColor(0x263498FF);
+            selectionPaint.setColor(0x183498FF);
             canvas.drawRect(rect, selectionPaint);
             selectionPaint.setStyle(Paint.Style.STROKE);
-            selectionPaint.setStrokeWidth(dp(7));
+            selectionPaint.setStrokeWidth(dp(2.5f));
             selectionPaint.setColor(Color.WHITE);
             canvas.drawRect(rect, selectionPaint);
-            selectionPaint.setStrokeWidth(dp(4));
+            selectionPaint.setStrokeWidth(dp(1.5f));
             selectionPaint.setColor(0xFF102A43);
             canvas.drawRect(rect, selectionPaint);
-            selectionPaint.setStrokeWidth(dp(2));
+            selectionPaint.setStrokeWidth(dp(1));
             selectionPaint.setColor(0xFF007AFF);
             canvas.drawRect(rect, selectionPaint);
             drawSelectionHandle(canvas, rect.left, rect.top);
