@@ -4,7 +4,7 @@ public class NoteEditor {
  final MainActivity a;final Ui u;final Note note;EditText title,body,question,answer,mine,reason,caution,tags;Spinner subject,chapter,type;CheckBox favorite;LinearLayout extras,images,generalFields,mistakeFields,mineFields;String activeType;ArrayList<String> subjectIds=new ArrayList<>(),chapterIds=new ArrayList<>();boolean ready=false;
  NoteEditor(MainActivity a,Note n){this.a=a;this.u=a.u;this.note=n==null?new Note():n;if(n==null&&!a.subjectFilter.isEmpty())note.subject=a.subjectFilter;}
  void show(){
-  a.shell("직접 작성 노트","",false);
+  a.shell(EditorPolicy.isGeneral(note.type)?"이론 암기노트":"기존 문답·오답 노트","",false);
   a.u.pictures=note.images;
   Ui u=a.u;LinearLayout p=a.content,c=u.card(p);
   LinkedHashMap<String,String> subjects=a.db.groups("subjects",null);subjectIds.clear();subjectIds.addAll(subjects.keySet());
@@ -13,18 +13,18 @@ public class NoteEditor {
   chapter=u.compactSpinner(c,"단원",new String[]{"단원 없음"},0);refreshChapters();
   activeType=note.type;
   type=u.compactSpinner(c,"노트 유형",new String[]{"일반 노트","문답 카드","오답노트"},Arrays.asList("일반 노트","문답 카드","오답노트").indexOf(note.type));
-  c.addView(u.text("직접 작성·빈칸 암기용입니다. PDF 객관식 문제는 교재에서 문제 등록을 이용하세요.",12,u.muted));u.gap(c,6);
+  type.setVisibility(View.GONE);u.gap(c,6);
   generalFields=u.col();c.addView(generalFields);
   title=u.edit(generalFields,"제목 *",note.title,1);
-  body=u.edit(generalFields,"내용",note.body,5);addStudyControls(generalFields,body);
+  body=u.edit(generalFields,"이론 · 공식 · 표 · 그림",note.body,8);addStudyControls(generalFields,body);
   ((PictureEditText)body).receiver=this::pastePictures;
-  LinearLayout imageTools=u.row();generalFields.addView(imageTools);u.weighted(imageTools,u.button("그림 붙여넣기",()->{if(!((PictureEditText)body).pastePicture())u.message("먼저 갤러리 등에서 그림을 복사한 다음 붙여넣어 주세요.");}));u.weighted(imageTools,u.button("그림 관리",this::manageInlinePictures));
+  LinearLayout imageTools=u.row();generalFields.addView(imageTools);u.weighted(imageTools,u.button("그림 붙여넣기",()->{if(!((PictureEditText)body).pastePicture())u.message("먼저 갤러리 등에서 그림을 복사한 다음 붙여넣어 주세요.");}));u.weighted(imageTools,u.button("그림 가리기",this::manageInlinePictures));generalFields.addView(u.button("＋ 사진 삽입",a::chooseImages));generalFields.addView(u.button("가리기 미리보기",this::previewTheory));
   extras=u.col();c.addView(extras);
   question=u.edit(extras,"문제 *",note.question,3);
   answer=u.edit(extras,"답 *",note.answer,5);u.studyEditor(answer,true);
   extras.addView(u.text("복습할 때는 문제가 먼저 나오고 답은 가려집니다.",13,u.muted));
   mineFields=u.col();extras.addView(mineFields);mine=u.edit(mineFields,"내가 쓴 답",note.mine,2);
-  mistakeFields=u.col();c.addView(mistakeFields);
+  mistakeFields=u.col();LinearLayout memoBox=u.col();c.addView(memoBox);memoBox.addView(u.button("추가 메모 · 주의사항 ▾",()->mistakeFields.setVisibility(mistakeFields.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE)));memoBox.addView(mistakeFields);
   reason=u.edit(mistakeFields,"틀린 점 · 헷갈린 이유 (선택)",note.reason,2);
   caution=u.edit(mistakeFields,"주의사항 · 다음에 확인할 것 (선택)",note.caution,2);
   LinearLayout optional=u.card(p),optionalBody=u.col();
@@ -33,7 +33,7 @@ public class NoteEditor {
   favorite=new CheckBox(a);favorite.setText("즐겨찾기");favorite.setTextColor(u.ink);favorite.setChecked(note.favorite);optionalBody.addView(favorite);
   optionalBody.addView(u.button("＋ 갤러리에서 사진 추가",a::chooseImages));
   images=u.col();optionalBody.addView(images);drawImages();
-  p.addView(u.primary("노트 저장",this::save));p.addView(u.button("작성 취소",this::leave));
+  p.addView(u.primary("이론 노트 저장",this::save));p.addView(u.button("작성 취소",this::leave));
   type.setOnItemSelectedListener(MainActivity.listener(()->{if(ready)switchType(type.getSelectedItem().toString());}));
   subject.setOnItemSelectedListener(MainActivity.listener(()->{if(!ready)return;String now=subjectIds.get(subject.getSelectedItemPosition());if(!now.equals(note.subject)){collectFields();note.subject=now;note.chapter="";refreshChapters();}persistDraft();}));
   chapter.setOnItemSelectedListener(MainActivity.listener(this::persistDraft));
@@ -42,7 +42,7 @@ public class NoteEditor {
   for(int i=0;i<8;i++){EditText field=new EditText[]{title,body,question,answer,mine,reason,caution,tags}[i];String key=new String[]{"title","body","question","answer","mine","reason","caution","tags"}[i];ColorText.bind(a,note,key,field,this::persistDraft,field!=body);}
   ready=true;applyVisibility();persistDraft();InkPage.attach(a,note,"editor",this::persistDraft);
  }
- void applyVisibility(){boolean general=EditorPolicy.isGeneral(activeType);generalFields.setVisibility(general?View.VISIBLE:View.GONE);extras.setVisibility(general?View.GONE:View.VISIBLE);boolean mistake="오답노트".equals(activeType);mineFields.setVisibility(mistake?View.VISIBLE:View.GONE);mistakeFields.setVisibility(general||mistake?View.VISIBLE:View.GONE);}
+ void applyVisibility(){boolean general=EditorPolicy.isGeneral(activeType);generalFields.setVisibility(general?View.VISIBLE:View.GONE);extras.setVisibility(general?View.GONE:View.VISIBLE);boolean mistake="오답노트".equals(activeType);mineFields.setVisibility(mistake?View.VISIBLE:View.GONE);mistakeFields.setVisibility(mistake||!note.reason.isEmpty()||!note.caution.isEmpty()?View.VISIBLE:View.GONE);}
  void switchType(String next){
   if(next.equals(activeType))return;
   collectFields();EditorPolicy.prepareSwitch(note,activeType,next);
@@ -56,8 +56,8 @@ public class NoteEditor {
  void refreshChapters(){String id=subjectIds.get(subject.getSelectedItemPosition());LinkedHashMap<String,String> cm=a.db.groups("chapters",id);chapterIds.clear();chapterIds.add("");chapterIds.addAll(cm.keySet());ArrayList<String> names=new ArrayList<>();names.add("단원 없음");names.addAll(cm.values());a.u.setOptions(chapter,names.toArray(new String[0]),Math.max(0,chapterIds.indexOf(note.chapter)));}
  void addStudyControls(LinearLayout parent,EditText target){
   a.u.studyEditor(target,true);
-  LinearLayout studyTools=a.u.row();parent.addView(studyTools);a.u.weighted(studyTools,a.u.answerButton("답 지정",()->markAnswer(target)));a.u.weighted(studyTools,a.u.clozeButton("빈칸 설정",()->new PhraseSelectionDialog(a,target).show()));
-  parent.addView(a.u.text("답은 파랑, 가림 문구는 주황으로 표시됩니다. 여러 문구를 선택한 후 한 번에 적용하세요.",12,a.u.muted));
+  LinearLayout studyTools=a.u.row();parent.addView(studyTools);a.u.weighted(studyTools,a.u.answerButton("선택 문구 가리기",()->wrap(target)));a.u.weighted(studyTools,a.u.clozeButton("빈칸 설정",()->new PhraseSelectionDialog(a,target).show()));
+  parent.addView(a.u.text("암기할 문구를 선택하거나 그림에서 가릴 영역을 지정하세요.",12,a.u.muted));
   target.setCustomSelectionActionModeCallback(new ActionMode.Callback(){
    public boolean onCreateActionMode(ActionMode mode,Menu menu){menu.add(0,901,0,"답 지정");menu.add(0,902,1,"가림 설정");menu.add(0,903,2,"글자색");return true;}
    public boolean onPrepareActionMode(ActionMode mode,Menu menu){return false;}
@@ -71,6 +71,7 @@ public class NoteEditor {
  void persistDraft(){if(!ready)return;collect();try{a.getPreferences(0).edit().putString("draft",note.json().toString()).apply();}catch(Exception e){android.util.Log.e("MemoryNote","draft",e);}}
  void save(){if(a.busy){a.u.message("사진을 가져오는 중입니다. 잠시 후 저장하세요.");return;}collect();if(EditorPolicy.isGeneral(note.type)&&note.title.trim().isEmpty()){title.setError("제목을 입력하세요");title.requestFocus();return;}if(!note.type.equals("일반 노트")&&(note.question.trim().isEmpty()||note.answer.trim().isEmpty())){a.u.message("문답 카드와 오답노트에는 문제와 정답을 입력하세요.");return;}try{a.db.save(note);a.getPreferences(0).edit().remove("draft").apply();a.detail(note);}catch(Exception e){a.error(e);}}
  void leave(){persistDraft();new AlertDialog.Builder(a).setTitle("작성을 마칠까요?").setMessage("임시 저장하면 홈에서 이어 쓸 수 있습니다.").setNegativeButton("계속 작성",null).setNeutralButton("임시 저장 후 나가기",(d,w)->a.show("홈")).setPositiveButton("초안 버리기",(d,w)->{a.getPreferences(0).edit().remove("draft").apply();a.show("홈");}).show();}
+ void previewTheory(){collect();a.u.pictures=note.images;LinearLayout panel=a.u.col();ScrollView scroll=new ScrollView(a);scroll.addView(panel);panel.addView(a.u.title(note.title));LinearLayout content=a.u.col();panel.addView(content);boolean[] masked={true};Runnable draw=()->{content.removeAllViews();content.addView(a.u.noteContent(note,"body",note.body,18,false,masked[0]));ImageMaskView.appendImages(a,content,note,masked[0],false);};panel.addView(a.u.button("가림 / 전체 확인",()->{masked[0]=!masked[0];draw.run();}));draw.run();new AlertDialog.Builder(a).setTitle("암기 미리보기").setView(scroll).setPositiveButton("편집 계속",null).show();}
  void manageInlinePictures(){
   ArrayList<JSONObject> pictures=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();
   for(int i=0;i<note.images.length();i++){JSONObject im=note.images.optJSONObject(i);if(im!=null&&InlineImageText.isReferenced(body.getText().toString(),answer.getText().toString(),im.optString("file"))){pictures.add(im);labels.add("본문 그림 "+pictures.size());}}
