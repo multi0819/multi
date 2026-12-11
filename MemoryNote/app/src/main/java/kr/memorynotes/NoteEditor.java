@@ -1,7 +1,7 @@
 package kr.memorynotes;
 import android.app.*;import android.view.*;import android.widget.*;import org.json.*;import java.util.*;
 public class NoteEditor {
- final MainActivity a;final Ui u;final Note note;EditText title,body,question,answer,mine,reason,caution,tags;Spinner subject,chapter,type;CheckBox favorite;LinearLayout extras,images,generalFields,mistakeFields,mineFields;String activeType;ArrayList<String> subjectIds=new ArrayList<>(),chapterIds=new ArrayList<>();boolean ready=false;
+ final MainActivity a;final Ui u;final Note note;EditText title,body,question,answer,mine,reason,caution,tags;Spinner subject,chapter,type;CheckBox favorite;LinearLayout extras,images,generalFields,mistakeFields,mineFields;String activeType;ArrayList<String> subjectIds=new ArrayList<>(),chapterIds=new ArrayList<>();boolean ready=false; LinearLayout maskPanel; boolean imageMaskEditing=false;
  NoteEditor(MainActivity a,Note n){this.a=a;this.u=a.u;this.note=n==null?new Note():n;if(n==null&&!a.subjectFilter.isEmpty())note.subject=a.subjectFilter;}
  void show(){
   a.shell(EditorPolicy.isGeneral(note.type)?"이론 암기노트":"기존 문답·오답 노트","",false);
@@ -16,7 +16,7 @@ public class NoteEditor {
   type.setVisibility(View.GONE);u.gap(c,6);
   generalFields=u.col();c.addView(generalFields);
   title=u.edit(generalFields,"제목 *",note.title,1);
-  body=u.edit(generalFields,"이론 · 공식 · 표 · 그림",note.body,8);addStudyControls(generalFields,body);
+  body=u.edit(generalFields,"이론 · 공식 · 표 · 그림",note.body,8);maskPanel=u.col();generalFields.addView(maskPanel);maskPanel.setVisibility(View.GONE);addStudyControls(generalFields,body);
   ((PictureEditText)body).receiver=this::pastePictures;
   LinearLayout imageTools=u.row();generalFields.addView(imageTools);u.weighted(imageTools,u.button("그림 붙여넣기",()->{if(!((PictureEditText)body).pastePicture())u.message("먼저 갤러리 등에서 그림을 복사한 다음 붙여넣어 주세요.");}));u.weighted(imageTools,u.button("그림 영역 가리기",()->InkPage.toggleMask(a)));LinearLayout maskTools=u.row();generalFields.addView(maskTools);u.weighted(maskTools,u.button("＋ 사진 삽입",a::chooseImages));u.weighted(maskTools,u.button("가림 수정 · 삭제",this::manageInlinePictures));generalFields.addView(u.button("가리기 미리보기",this::previewTheory));
   extras=u.col();c.addView(extras);
@@ -71,6 +71,14 @@ public class NoteEditor {
  void persistDraft(){if(!ready)return;collect();try{a.getPreferences(0).edit().putString("draft",note.json().toString()).apply();}catch(Exception e){android.util.Log.e("MemoryNote","draft",e);}}
  void save(){if(a.busy){a.u.message("사진을 가져오는 중입니다. 잠시 후 저장하세요.");return;}collect();if(EditorPolicy.isGeneral(note.type)&&note.title.trim().isEmpty()){title.setError("제목을 입력하세요");title.requestFocus();return;}if(!note.type.equals("일반 노트")&&(note.question.trim().isEmpty()||note.answer.trim().isEmpty())){a.u.message("문답 카드와 오답노트에는 문제와 정답을 입력하세요.");return;}try{a.db.save(note);a.getPreferences(0).edit().remove("draft").apply();a.detail(note);}catch(Exception e){a.error(e);}}
  void leave(){persistDraft();new AlertDialog.Builder(a).setTitle("작성을 마칠까요?").setMessage("임시 저장하면 홈에서 이어 쓸 수 있습니다.").setNegativeButton("계속 작성",null).setNeutralButton("임시 저장 후 나가기",(d,w)->a.show("홈")).setPositiveButton("초안 버리기",(d,w)->{a.getPreferences(0).edit().remove("draft").apply();a.show("홈");}).show();}
+ boolean setImageMaskEditing(boolean on){
+ if(!on){imageMaskEditing=false;maskPanel.setVisibility(View.GONE);maskPanel.removeAllViews();body.setVisibility(View.VISIBLE);persistDraft();return true;}
+ if(!EditorPolicy.isGeneral(activeType)||note.images.length()==0){u.message("먼저 본문에 그림을 삽입하세요.");return false;}
+ collect();body.clearFocus();((android.view.inputmethod.InputMethodManager)a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(body.getWindowToken(),0);
+ maskPanel.removeAllViews();maskPanel.addView(u.text("그림 가리기 모드 · 손가락 또는 S펜으로 사각형을 그리세요.",14,u.ink));
+ for(int i=0;i<note.images.length();i++){JSONObject im=note.images.optJSONObject(i);if(im==null)continue;ImageMaskView picture=new ImageMaskView(a,im,false,true);picture.fitContentWidth=true;picture.maskChanged=this::persistDraft;maskPanel.addView(picture,new LinearLayout.LayoutParams(-1,-2));maskPanel.addView(u.button("이 그림의 마지막 가림 취소",()->{JSONArray m=im.optJSONArray("masks");if(m!=null&&m.length()>0){m.remove(m.length()-1);picture.invalidate();persistDraft();}}));}
+ maskPanel.addView(u.primary("영역 지정 완료 · 본문으로",()->InkPage.toggleMask(a)));body.setVisibility(View.GONE);maskPanel.setVisibility(View.VISIBLE);imageMaskEditing=true;return true;
+ }
  void previewTheory(){collect();a.u.pictures=note.images;LinearLayout panel=a.u.col();ScrollView scroll=new ScrollView(a);scroll.addView(panel);panel.addView(a.u.title(note.title));LinearLayout content=a.u.col();panel.addView(content);boolean[] masked={true};Runnable draw=()->{content.removeAllViews();content.addView(a.u.noteContent(note,"body",note.body,18,false,masked[0]));ImageMaskView.appendImages(a,content,note,masked[0],false);};panel.addView(a.u.button("가림 / 전체 확인",()->{masked[0]=!masked[0];draw.run();}));draw.run();new AlertDialog.Builder(a).setTitle("암기 미리보기").setView(scroll).setPositiveButton("편집 계속",null).show();}
  void manageInlinePictures(){
   ArrayList<JSONObject> pictures=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();
