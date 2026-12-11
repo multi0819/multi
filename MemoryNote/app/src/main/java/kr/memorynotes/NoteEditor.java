@@ -18,7 +18,7 @@ public class NoteEditor {
   title=u.edit(generalFields,"제목 *",note.title,1);
   body=u.edit(generalFields,"이론 · 공식 · 표 · 그림",note.body,8);addStudyControls(generalFields,body);
   ((PictureEditText)body).receiver=this::pastePictures;
-  LinearLayout imageTools=u.row();generalFields.addView(imageTools);u.weighted(imageTools,u.button("그림 붙여넣기",()->{if(!((PictureEditText)body).pastePicture())u.message("먼저 갤러리 등에서 그림을 복사한 다음 붙여넣어 주세요.");}));u.weighted(imageTools,u.button("그림 가리기",this::manageInlinePictures));generalFields.addView(u.button("＋ 사진 삽입",a::chooseImages));generalFields.addView(u.button("가리기 미리보기",this::previewTheory));
+  LinearLayout imageTools=u.row();generalFields.addView(imageTools);u.weighted(imageTools,u.button("그림 붙여넣기",()->{if(!((PictureEditText)body).pastePicture())u.message("먼저 갤러리 등에서 그림을 복사한 다음 붙여넣어 주세요.");}));u.weighted(imageTools,u.button("그림 영역 가리기",()->InkPage.toggleMask(a)));LinearLayout maskTools=u.row();generalFields.addView(maskTools);u.weighted(maskTools,u.button("＋ 사진 삽입",a::chooseImages));u.weighted(maskTools,u.button("가림 수정 · 삭제",this::manageInlinePictures));generalFields.addView(u.button("가리기 미리보기",this::previewTheory));
   extras=u.col();c.addView(extras);
   question=u.edit(extras,"문제 *",note.question,3);
   answer=u.edit(extras,"답 *",note.answer,5);u.studyEditor(answer,true);
