@@ -4,7 +4,7 @@ public class NoteEditor {
  final MainActivity a;final Ui u;final Note note;EditText title,body,question,answer,mine,reason,caution,tags;Spinner subject,chapter,type;CheckBox favorite;LinearLayout extras,images,generalFields,mistakeFields,mineFields;String activeType;ArrayList<String> subjectIds=new ArrayList<>(),chapterIds=new ArrayList<>();boolean ready=false;
  NoteEditor(MainActivity a,Note n){this.a=a;this.u=a.u;this.note=n==null?new Note():n;if(n==null&&!a.subjectFilter.isEmpty())note.subject=a.subjectFilter;}
  void show(){
-  a.shell("노트 작성","유형에 맞는 입력란으로 간단하게 정리하세요.",false);
+  a.shell("직접 작성 노트","",false);
   a.u.pictures=note.images;
   Ui u=a.u;LinearLayout p=a.content,c=u.card(p);
   LinkedHashMap<String,String> subjects=a.db.groups("subjects",null);subjectIds.clear();subjectIds.addAll(subjects.keySet());
@@ -13,13 +13,12 @@ public class NoteEditor {
   chapter=u.compactSpinner(c,"단원",new String[]{"단원 없음"},0);refreshChapters();
   activeType=note.type;
   type=u.compactSpinner(c,"노트 유형",new String[]{"일반 노트","문답 카드","오답노트"},Arrays.asList("일반 노트","문답 카드","오답노트").indexOf(note.type));
-  u.gap(c,6);
+  c.addView(u.text("직접 작성·빈칸 암기용입니다. PDF 객관식 문제는 교재에서 문제 등록을 이용하세요.",12,u.muted));u.gap(c,6);
   generalFields=u.col();c.addView(generalFields);
   title=u.edit(generalFields,"제목 *",note.title,1);
   body=u.edit(generalFields,"내용",note.body,5);addStudyControls(generalFields,body);
   ((PictureEditText)body).receiver=this::pastePictures;
-  generalFields.addView(u.button("그림 붙여넣기",()->{if(!((PictureEditText)body).pastePicture())u.message("먼저 갤러리 등에서 그림을 복사한 다음 붙여넣어 주세요.");}));
-  generalFields.addView(u.button("본문 그림 확대 · 가림 · 삭제",this::manageInlinePictures));
+  LinearLayout imageTools=u.row();generalFields.addView(imageTools);u.weighted(imageTools,u.button("그림 붙여넣기",()->{if(!((PictureEditText)body).pastePicture())u.message("먼저 갤러리 등에서 그림을 복사한 다음 붙여넣어 주세요.");}));u.weighted(imageTools,u.button("그림 관리",this::manageInlinePictures));
   extras=u.col();c.addView(extras);
   question=u.edit(extras,"문제 *",note.question,3);
   answer=u.edit(extras,"답 *",note.answer,5);u.studyEditor(answer,true);
@@ -57,8 +56,7 @@ public class NoteEditor {
  void refreshChapters(){String id=subjectIds.get(subject.getSelectedItemPosition());LinkedHashMap<String,String> cm=a.db.groups("chapters",id);chapterIds.clear();chapterIds.add("");chapterIds.addAll(cm.keySet());ArrayList<String> names=new ArrayList<>();names.add("단원 없음");names.addAll(cm.values());a.u.setOptions(chapter,names.toArray(new String[0]),Math.max(0,chapterIds.indexOf(note.chapter)));}
  void addStudyControls(LinearLayout parent,EditText target){
   a.u.studyEditor(target,true);
-  parent.addView(a.u.answerButton("선택한 전체 블록을 답으로 지정",()->markAnswer(target)));
-  parent.addView(a.u.clozeButton("가림 문구 여러 개 설정",()->new PhraseSelectionDialog(a,target).show()));
+  LinearLayout studyTools=a.u.row();parent.addView(studyTools);a.u.weighted(studyTools,a.u.answerButton("답 지정",()->markAnswer(target)));a.u.weighted(studyTools,a.u.clozeButton("빈칸 설정",()->new PhraseSelectionDialog(a,target).show()));
   parent.addView(a.u.text("답은 파랑, 가림 문구는 주황으로 표시됩니다. 여러 문구를 선택한 후 한 번에 적용하세요.",12,a.u.muted));
   target.setCustomSelectionActionModeCallback(new ActionMode.Callback(){
    public boolean onCreateActionMode(ActionMode mode,Menu menu){menu.add(0,901,0,"답 지정");menu.add(0,902,1,"가림 설정");menu.add(0,903,2,"글자색");return true;}
